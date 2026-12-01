@@ -2,12 +2,15 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { ACCESS_TOKEN_COOKIE } from './modules/auth/auth.constants';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
 
+  app.use(cookieParser());
   app.setGlobalPrefix('api/v1');
 
   app.enableCors({
@@ -30,6 +33,7 @@ async function bootstrap() {
       .setDescription('REST API for service requests, work orders, and asset management')
       .setVersion('1.0')
       .addBearerAuth()
+      .addCookieAuth(ACCESS_TOKEN_COOKIE)
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

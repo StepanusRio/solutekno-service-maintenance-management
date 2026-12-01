@@ -33,6 +33,9 @@ export class User extends BaseEntity {
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;
 
+  @Column({ name: 'token_version', type: 'int', default: 1 })
+  tokenVersion!: number;
+
   @Column({ name: 'team_id', type: 'bigint', nullable: true })
   teamId!: string | null;
 

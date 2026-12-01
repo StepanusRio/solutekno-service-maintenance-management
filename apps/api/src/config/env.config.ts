@@ -58,9 +58,36 @@ export function resolveDatabaseConfig(): DatabaseEnvSettings {
   };
 }
 
+export interface AuthEnvSettings {
+  accessSecret: string;
+  refreshSecret: string;
+  accessExpiresIn: string;
+  refreshExpiresIn: string;
+  cookieSecure: boolean;
+}
+
+export function resolveAuthConfig(): AuthEnvSettings {
+  return {
+    accessSecret: requireEnvInProduction(
+      'JWT_ACCESS_SECRET',
+      'dev-access-secret-change-in-production',
+    ),
+    refreshSecret: requireEnvInProduction(
+      'JWT_REFRESH_SECRET',
+      'dev-refresh-secret-change-in-production',
+    ),
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN ?? '15m',
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '7d',
+    cookieSecure:
+      process.env.NODE_ENV === 'production' &&
+      process.env.COOKIE_SECURE !== 'false',
+  };
+}
+
 export const envConfig = () => ({
   port: Number.parseInt(process.env.PORT ?? '3001', 10),
   nodeEnv: process.env.NODE_ENV ?? 'development',
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:3000',
   database: resolveDatabaseConfig(),
+  auth: resolveAuthConfig(),
 });
