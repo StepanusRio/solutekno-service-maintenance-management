@@ -1,0 +1,25 @@
+{
+    "name": "solutekno-service-management",
+    "version": "1.0.0",
+    "private": true,
+    "packageManager": "pnpm@12.25.1",
+    "engines": {
+        "node": ">=22.0.0",
+        "pnpm": ">=10.0.0"
+    },
+    "scripts": {
+        "dev": "turbo run dev",
+        "dev:web": "turbo run dev --filter=@ssm/web",
+        "dev:api": "turbo run dev --filter=@ssm/api",
+        "build": "turbo run build",
+        "lint": "turbo run lint",
+        "typecheck": "turbo run typecheck",
+        "test": "turbo run test",
+        "db:up": "docker compose -f docker-compose.dev.yml up -d postgres",
+        "db:down": "docker compose -f docker-compose.dev.yml down",
+        "db:logs": "docker compose -f docker-compose.dev.yml logs -f postgres"
+    },
+    "devDependencies": {
+        "turbo": "^2.11.13"
+    }
+}

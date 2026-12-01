@@ -1,0 +1,12 @@
+node_modules
+docs
+.agents
+.turbo
+.next
+dist
+coverage
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+!.env.example
