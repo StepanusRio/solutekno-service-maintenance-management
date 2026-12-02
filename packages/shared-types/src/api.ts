@@ -1,4 +1,10 @@
-import { AssetCondition, UserRole, WorkOrderPriority, WorkOrderStatus } from './enums';
+import {
+  ActivityType,
+  AssetCondition,
+  UserRole,
+  WorkOrderPriority,
+  WorkOrderStatus,
+} from './enums';
 
 export interface HealthCheckResponse {
   status: 'ok' | 'degraded';
@@ -92,6 +98,44 @@ export interface AssetWorkOrderSummary {
   status: WorkOrderStatus;
   priority: WorkOrderPriority;
   createdAt: string;
+  resolvedAt: string | null;
+  closedAt: string | null;
+}
+
+export interface WorkOrderActorRef {
+  uuid: string;
+  name: string;
+  email: string;
+  role: UserRole;
+}
+
+export interface WorkOrderActivityItem {
+  uuid: string;
+  activityType: ActivityType;
+  previousValue: string | null;
+  newValue: string | null;
+  description: string | null;
+  actor: WorkOrderActorRef;
+  createdAt: string;
+}
+
+export interface WorkOrderSummary {
+  uuid: string;
+  workOrderNumber: string;
+  subject: string;
+  description: string;
+  status: WorkOrderStatus;
+  priority: WorkOrderPriority;
+  isOverdue: boolean;
+  dueDate: string | null;
+  resolutionSummary: string | null;
+  requester: WorkOrderActorRef;
+  assignee: WorkOrderActorRef | null;
+  team: { uuid: string; name: string } | null;
+  category: { uuid: string; name: string };
+  asset: { uuid: string; assetCode: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
   resolvedAt: string | null;
   closedAt: string | null;
 }
