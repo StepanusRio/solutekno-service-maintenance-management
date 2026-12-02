@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -118,7 +118,7 @@ function toLocalDatetimeInput(iso?: string | null): string {
   return local.toISOString().slice(0, 16);
 }
 
-export default function WorkOrderDetailPage() {
+function WorkOrderDetailContent() {
   const params = useParams<{ id: string }>();
   const uuid = params.id;
   const { data: user } = useCurrentUser();
@@ -859,5 +859,21 @@ function EditWorkOrderModal({
         </div>
       </form>
     </ModalDialog>
+  );
+}
+
+export default function WorkOrderDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-56 w-full" />
+          <Skeleton className="h-72 w-full" />
+        </div>
+      }
+    >
+      <WorkOrderDetailContent />
+    </Suspense>
   );
 }

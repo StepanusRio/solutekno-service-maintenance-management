@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -23,7 +24,7 @@ import {
   WorkOrderStatusBadge,
 } from '@/components/ui/status-badges';
 
-export default function AssetDetailPage() {
+function AssetDetailContent() {
   const params = useParams<{ id: string }>();
   const uuid = params.id;
 
@@ -238,5 +239,21 @@ export default function AssetDetailPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+export default function AssetDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      }
+    >
+      <AssetDetailContent />
+    </Suspense>
   );
 }

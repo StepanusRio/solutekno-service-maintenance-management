@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -31,8 +31,45 @@ interface NavItem {
   visible?: boolean;
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function SidebarNavLinks({
+  items,
+  onNavigate,
+}: {
+  items: NavItem[];
+  onNavigate: () => void;
+}) {
   const pathname = usePathname();
+
+  return (
+    <>
+      {items.map((item) => {
+        const Icon = item.icon;
+        const isActive =
+          pathname === item.href ||
+          (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
+
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            className={cn(
+              'flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+              isActive
+                ? 'bg-[#0F4C81] text-white shadow-xs'
+                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { data: user, isLoading } = useCurrentUser();
   const logoutMutation = useLogoutMutation();
@@ -53,30 +90,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen]);
 
-  if (isLoading || !user) {
-    return (
-      <div className="min-h-screen bg-[#f8fafc] p-6">
-        <div className="mx-auto max-w-6xl space-y-6">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-8 w-52" />
-            <Skeleton className="h-8 w-32" />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Skeleton className="h-28 w-full" />
-            <Skeleton className="h-28 w-full" />
-            <Skeleton className="h-28 w-full" />
-            <Skeleton className="h-28 w-full" />
-          </div>
-          <Skeleton className="h-72 w-full" />
-        </div>
-      </div>
-    );
-  }
-
   const myWorkLabel =
-    user.role === UserRole.TECHNICIAN
+    user?.role === UserRole.TECHNICIAN
       ? 'My Assigned Work'
-      : user.role === UserRole.REQUESTER
+      : user?.role === UserRole.REQUESTER
         ? 'My Requests'
         : 'My Work';
 
@@ -108,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: 'Users',
       href: '/administration/users',
       icon: Users,
-      visible: canReadUsers(user.role),
+      visible: canReadUsers(user?.role),
     },
     {
       label: 'Teams',
@@ -129,30 +146,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.replace('/login');
   };
 
-  const renderNavLinks = (items: NavItem[]) =>
-    items.map((item) => {
-      const Icon = item.icon;
-      const isActive =
-        pathname === item.href ||
-        (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
-
-      return (
-        <Link
-          key={item.href}
-          href={item.href}
-          onClick={() => setMobileOpen(false)}
-          className={cn(
-            'flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-            isActive
-              ? 'bg-[#0F4C81] text-white shadow-xs'
-              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
-          )}
-        >
-          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{item.label}</span>
-        </Link>
-      );
-    });
+  const renderNavLinks = (items: NavItem[]) => (
+    <Suspense
+      fallback={
+        <div className="space-y-1">
+          {items.map((item) => (
+            <Skeleton key={item.href} className="h-10 w-full" />
+          ))}
+        </div>
+      }
+    >
+      <SidebarNavLinks
+        items={items}
+        onNavigate={() => setMobileOpen(false)}
+      />
+    </Suspense>
+  );
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between">
@@ -252,20 +261,31 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-medium text-slate-900">{user.name}</p>
-              <p className="text-xs text-slate-600">{user.email}</p>
-            </div>
-            <RoleBadge role={user.role} />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLogout}
-              disabled={logoutMutation.isPending}
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </Button>
+            {user ? (
+              <>
+                <div className="hidden text-right sm:block">
+                  <p className="text-sm font-medium text-slate-900">
+                    {user.name}
+                  </p>
+                  <p className="text-xs text-slate-600">{user.email}</p>
+                </div>
+                <RoleBadge role={user.role} />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleLogout}
+                  disabled={logoutMutation.isPending}
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign Out</span>
+                </Button>
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-6 w-24" />
+                <Skeleton className="h-8 w-20" />
+              </div>
+            )}
           </div>
         </header>
 
