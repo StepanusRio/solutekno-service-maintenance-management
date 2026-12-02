@@ -189,8 +189,8 @@ export class UsersService {
       return null;
     }
     const team = await this.teamRepository.findOne({ where: { uuid: teamUuid } });
-    if (!team) {
-      throw new NotFoundException('Referenced team not found');
+    if (!team || !team.isActive) {
+      throw new NotFoundException('Referenced active team not found');
     }
     return team.id;
   }

@@ -445,45 +445,45 @@ export class WorkOrdersService {
     dto: TransitionWorkOrderDto,
     actor: AuthUser,
   ): Promise<WorkOrderSummary> {
-    const wo = await this.loadAccessibleWorkOrder(uuid, actor);
-    const previousStatus = wo.status;
-
-    validateWorkOrderTransition({
-      currentStatus: previousStatus,
-      nextStatus: dto.status,
-      actorRole: actor.role,
-      isAssignee: wo.assigneeId === actor.id,
-      isRequester: wo.requesterId === actor.id,
-      resolutionSummary: dto.resolutionSummary,
-      reason: dto.reason,
-    });
-
-    const now = new Date();
-    wo.status = dto.status;
-    if (dto.status === WorkOrderStatus.RESOLVED) {
-      wo.resolutionSummary = dto.resolutionSummary!.trim();
-      wo.resolvedAt = now;
-    } else if (dto.status === WorkOrderStatus.CLOSED) {
-      wo.closedAt = now;
-    }
-
-    const activityType =
-      dto.status === WorkOrderStatus.RESOLVED
-        ? ActivityType.RESOLVED
-        : dto.status === WorkOrderStatus.CLOSED
-          ? ActivityType.CLOSED
-          : dto.status === WorkOrderStatus.CANCELLED
-            ? ActivityType.CANCELLED
-            : ActivityType.STATUS_CHANGED;
-
-    const activityDescription =
-      dto.status === WorkOrderStatus.RESOLVED
-        ? dto.resolutionSummary!.trim()
-        : dto.status === WorkOrderStatus.CANCELLED
-          ? dto.reason!.trim()
-          : `Status transitioned from ${previousStatus} to ${dto.status}.`;
-
     await this.dataSource.transaction(async (manager) => {
+      const wo = await this.loadLockedWorkOrder(manager, uuid, actor);
+      const previousStatus = wo.status;
+
+      validateWorkOrderTransition({
+        currentStatus: previousStatus,
+        nextStatus: dto.status,
+        actorRole: actor.role,
+        isAssignee: wo.assigneeId === actor.id,
+        isRequester: wo.requesterId === actor.id,
+        resolutionSummary: dto.resolutionSummary,
+        reason: dto.reason,
+      });
+
+      const now = new Date();
+      wo.status = dto.status;
+      if (dto.status === WorkOrderStatus.RESOLVED) {
+        wo.resolutionSummary = dto.resolutionSummary!.trim();
+        wo.resolvedAt = now;
+      } else if (dto.status === WorkOrderStatus.CLOSED) {
+        wo.closedAt = now;
+      }
+
+      const activityType =
+        dto.status === WorkOrderStatus.RESOLVED
+          ? ActivityType.RESOLVED
+          : dto.status === WorkOrderStatus.CLOSED
+            ? ActivityType.CLOSED
+            : dto.status === WorkOrderStatus.CANCELLED
+              ? ActivityType.CANCELLED
+              : ActivityType.STATUS_CHANGED;
+
+      const activityDescription =
+        dto.status === WorkOrderStatus.RESOLVED
+          ? dto.resolutionSummary!.trim()
+          : dto.status === WorkOrderStatus.CANCELLED
+            ? dto.reason!.trim()
+            : `Status transitioned from ${previousStatus} to ${dto.status}.`;
+
       await manager.getRepository(WorkOrder).save(wo);
       await manager.getRepository(WorkOrderActivity).save(
         manager.getRepository(WorkOrderActivity).create({
@@ -497,7 +497,7 @@ export class WorkOrdersService {
       );
     });
 
-    return this.findOneByUuid(wo.uuid, actor);
+    return this.findOneByUuid(uuid, actor);
   }
 
   async findActivities(
@@ -572,6 +572,45 @@ export class WorkOrdersService {
     };
   }
 
+  private async loadLockedWorkOrder(
+    manager: EntityManager,
+    uuid: string,
+    actor: AuthUser,
+  ): Promise<WorkOrder> {
+    const wo = await manager
+      .getRepository(WorkOrder)
+      .createQueryBuilder('wo')
+      .setLock('pessimistic_write')
+      .where('wo.uuid = :uuid', { uuid })
+      .getOne();
+
+    if (!wo) {
+      throw new NotFoundException('Work order not found');
+    }
+
+    this.assertWorkOrderAccess(wo, actor);
+    return wo;
+  }
+
+  private assertWorkOrderAccess(wo: WorkOrder, actor: AuthUser): void {
+    if (
+      actor.role === UserRole.REQUESTER &&
+      wo.requesterId !== actor.id
+    ) {
+      throw new ForbiddenException('You can only access your own work orders');
+    }
+
+    if (actor.role === UserRole.TECHNICIAN) {
+      const isAssignedUser = wo.assigneeId === actor.id;
+      const isTeamMember = Boolean(actor.teamId && wo.teamId === actor.teamId);
+      if (!isAssignedUser && !isTeamMember) {
+        throw new ForbiddenException(
+          'You can only access work orders assigned to you or your team',
+        );
+      }
+    }
+  }
+
   private async loadAccessibleWorkOrder(
     uuid: string,
     actor: AuthUser,
@@ -590,23 +629,7 @@ export class WorkOrdersService {
       throw new NotFoundException('Work order not found');
     }
 
-    if (
-      actor.role === UserRole.REQUESTER &&
-      wo.requesterId !== actor.id
-    ) {
-      throw new ForbiddenException('You can only access your own work orders');
-    }
-
-    if (actor.role === UserRole.TECHNICIAN) {
-      const isAssignedUser = wo.assigneeId === actor.id;
-      const isTeamMember = Boolean(actor.teamId && wo.teamId === actor.teamId);
-      if (!isAssignedUser && !isTeamMember) {
-        throw new ForbiddenException(
-          'You can only access work orders assigned to you or your team',
-        );
-      }
-    }
-
+    this.assertWorkOrderAccess(wo, actor);
     return wo;
   }
 }

@@ -244,4 +244,52 @@ describe('Work Orders Workflow (e2e)', () => {
       .send({ status: WorkOrderStatus.OPEN })
       .expect(400);
   });
+
+  it('generates unique workOrderNumbers and prevents lost updates under concurrent requests', async () => {
+    // 1. Concurrent creation generates distinct workOrderNumbers
+    const [resA, resB] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/v1/work-orders')
+        .set('Authorization', `Bearer ${requesterToken}`)
+        .send({
+          subject: 'Concurrent WO A',
+          description: 'Testing sequence concurrency A',
+          categoryUuid,
+        }),
+      request(app.getHttpServer())
+        .post('/api/v1/work-orders')
+        .set('Authorization', `Bearer ${requesterToken}`)
+        .send({
+          subject: 'Concurrent WO B',
+          description: 'Testing sequence concurrency B',
+          categoryUuid,
+        }),
+    ]);
+
+    expect(resA.status).toBe(201);
+    expect(resB.status).toBe(201);
+    expect(resA.body.workOrderNumber).not.toBe(resB.body.workOrderNumber);
+
+    // 2. Concurrent transitions on the same work order: exactly one succeeds, one fails 400
+    const woUuid = resA.body.uuid as string;
+    await request(app.getHttpServer())
+      .post(`/api/v1/work-orders/${woUuid}/assign`)
+      .set('Authorization', `Bearer ${picToken}`)
+      .send({ assigneeUuid: tech1Uuid })
+      .expect(200);
+
+    const [tr1, tr2] = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/api/v1/work-orders/${woUuid}/transitions`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .send({ status: WorkOrderStatus.IN_PROGRESS }),
+      request(app.getHttpServer())
+        .post(`/api/v1/work-orders/${woUuid}/transitions`)
+        .set('Authorization', `Bearer ${tech1Token}`)
+        .send({ status: WorkOrderStatus.IN_PROGRESS }),
+    ]);
+
+    const statuses = [tr1.status, tr2.status].sort();
+    expect(statuses).toEqual([200, 400]);
+  });
 });
