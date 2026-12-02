@@ -1,22 +1,30 @@
-import { WorkOrderStatus } from '@ssm/shared-types';
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCurrentUser } from '@/features/auth/use-auth';
+import { Skeleton } from '@/components/ui/primitives';
 
 export default function HomePage() {
+  const router = useRouter();
+  const { data: user, isLoading } = useCurrentUser();
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (user) {
+      router.replace('/dashboard');
+    } else {
+      router.replace('/login');
+    }
+  }, [isLoading, user, router]);
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center gap-6 px-6 py-16">
-      <div className="space-y-2">
-        <p className="text-sm font-medium uppercase tracking-wider text-slate-500">
-          Solutekno Portfolio Concept (PT Prima Teknik Demo)
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
-          Service &amp; Maintenance Management
-        </h1>
-        <p className="text-base text-slate-600">
-          Monorepo foundation is ready. Initial work-order status:{' '}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-sm font-mono text-slate-800">
-            {WorkOrderStatus.OPEN}
-          </code>
-        </p>
+    <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] p-6">
+      <div className="w-full max-w-sm space-y-3">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
       </div>
-    </main>
+    </div>
   );
 }

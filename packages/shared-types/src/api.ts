@@ -139,3 +139,25 @@ export interface WorkOrderSummary {
   resolvedAt: string | null;
   closedAt: string | null;
 }
+
+export interface DashboardCountItem<TKey extends string = string> {
+  key: TKey;
+  label: string;
+  count: number;
+}
+
+export interface DashboardSummary {
+  kpis: {
+    total: number;
+    open: number;
+    inProgress: number;
+    overdue: number;
+    resolved: number;
+    closed: number;
+  };
+  byStatus: DashboardCountItem<WorkOrderStatus>[];
+  byPriority: DashboardCountItem<WorkOrderPriority>[];
+  byCategory: Array<{ uuid: string; name: string; count: number }>;
+  assetConditions: DashboardCountItem<AssetCondition>[];
+  recentWorkOrders: WorkOrderSummary[];
+}

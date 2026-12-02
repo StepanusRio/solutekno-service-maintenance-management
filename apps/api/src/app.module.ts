@@ -13,6 +13,7 @@ import { DatabaseModule } from './database/database.module';
 import { AssetsModule } from './modules/assets/assets.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { TeamsModule } from './modules/teams/teams.module';
 import { UsersModule } from './modules/users/users.module';
 import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
@@ -36,6 +37,7 @@ import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
     UsersModule,
     AssetsModule,
     WorkOrdersModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [
