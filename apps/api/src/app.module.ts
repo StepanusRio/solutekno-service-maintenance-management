@@ -10,7 +10,11 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor';
 import { envConfig } from './config/env.config';
 import { DatabaseModule } from './database/database.module';
+import { AssetsModule } from './modules/assets/assets.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CategoriesModule } from './modules/categories/categories.module';
+import { TeamsModule } from './modules/teams/teams.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -26,6 +30,10 @@ import { AuthModule } from './modules/auth/auth.module';
     ]),
     DatabaseModule,
     AuthModule,
+    TeamsModule,
+    CategoriesModule,
+    UsersModule,
+    AssetsModule,
   ],
   controllers: [AppController],
   providers: [

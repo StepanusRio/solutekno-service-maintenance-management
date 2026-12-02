@@ -12,7 +12,7 @@
     "test": "jest --watchman=false",
     "test:watch": "jest --watch --watchman=false",
     "test:cov": "jest --coverage --watchman=false",
-    "test:e2e": "jest --config ./test/jest-e2e.json --watchman=false",
+    "test:e2e": "jest --config ./test/jest-e2e.json --watchman=false --runInBand",
     "typeorm": "typeorm -d dist/database/data-source.js",
     "migration:run": "pnpm build && pnpm exec typeorm migration:run -d dist/database/data-source.js",
     "migration:revert": "pnpm build && pnpm exec typeorm migration:revert -d dist/database/data-source.js",
