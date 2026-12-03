@@ -99,5 +99,50 @@ describe('WorkOrderWorkflow', () => {
     expect(isWorkOrderOverdue(WorkOrderStatus.CLOSED, past)).toBe(false);
     expect(isWorkOrderOverdue(WorkOrderStatus.CANCELLED, past)).toBe(false);
     expect(isWorkOrderOverdue(WorkOrderStatus.OPEN, null)).toBe(false);
+
+    const exactNow = new Date('2026-12-03T10:00:00.000Z');
+    expect(isWorkOrderOverdue(WorkOrderStatus.OPEN, exactNow, exactNow)).toBe(false);
+  });
+
+  it('supports ON_HOLD <-> IN_PROGRESS and enforces terminal CANCELLED/CLOSED', () => {
+    expect(() =>
+      validateWorkOrderTransition({
+        currentStatus: WorkOrderStatus.IN_PROGRESS,
+        nextStatus: WorkOrderStatus.ON_HOLD,
+        actorRole: UserRole.TECHNICIAN,
+        isAssignee: true,
+        isRequester: false,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      validateWorkOrderTransition({
+        currentStatus: WorkOrderStatus.ON_HOLD,
+        nextStatus: WorkOrderStatus.IN_PROGRESS,
+        actorRole: UserRole.TECHNICIAN,
+        isAssignee: true,
+        isRequester: false,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      validateWorkOrderTransition({
+        currentStatus: WorkOrderStatus.CANCELLED,
+        nextStatus: WorkOrderStatus.OPEN,
+        actorRole: UserRole.ADMIN,
+        isAssignee: false,
+        isRequester: false,
+      }),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      validateWorkOrderTransition({
+        currentStatus: WorkOrderStatus.CLOSED,
+        nextStatus: WorkOrderStatus.IN_PROGRESS,
+        actorRole: UserRole.ADMIN,
+        isAssignee: false,
+        isRequester: false,
+      }),
+    ).toThrow(BadRequestException);
   });
 });

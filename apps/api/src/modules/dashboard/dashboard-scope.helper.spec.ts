@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import { WorkOrderPriority, WorkOrderStatus } from '@ssm/shared-types';
 import {
+  buildDashboardMeta,
   classifyAgingBucket,
   parseReportBoundary,
   resolveDateRange,
@@ -15,10 +17,34 @@ describe('dashboard-scope.helper', () => {
       expect(end?.toISOString()).toBe('2026-12-01T16:59:59.999Z');
     });
 
+    it('returns null for empty or whitespace strings', () => {
+      expect(parseReportBoundary(undefined, 'start')).toBeNull();
+      expect(parseReportBoundary('   ', 'end')).toBeNull();
+    });
+
     it('throws BadRequestException on invalid date string', () => {
       expect(() => parseReportBoundary('not-a-date', 'start')).toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('buildDashboardMeta', () => {
+    it('records Asia/Jakarta timezone and applied filters', () => {
+      const range = resolveDateRange({ startDate: '2026-12-01' });
+      const meta = buildDashboardMeta(
+        {
+          priority: WorkOrderPriority.HIGH,
+          status: WorkOrderStatus.OPEN,
+        },
+        range,
+        new Date('2026-12-03T00:00:00.000Z'),
+      );
+
+      expect(meta.timezone).toBe('Asia/Jakarta');
+      expect(meta.generatedAt).toBe('2026-12-03T00:00:00.000Z');
+      expect(meta.appliedFilters.priority).toBe(WorkOrderPriority.HIGH);
+      expect(meta.appliedFilters.status).toBe(WorkOrderStatus.OPEN);
     });
   });
 

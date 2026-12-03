@@ -16,6 +16,8 @@ describe('sanitizeCsvCell', () => {
     expect(sanitizeCsvCell('+1+1')).toBe("'+1+1");
     expect(sanitizeCsvCell('-2+3')).toBe("'-2+3");
     expect(sanitizeCsvCell('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)");
+    expect(sanitizeCsvCell('\t=1+1')).toBe("'\t=1+1");
+    expect(sanitizeCsvCell('\r+1+1')).toBe('"\'\r+1+1"');
   });
 
   it('preserves Unicode text', () => {
