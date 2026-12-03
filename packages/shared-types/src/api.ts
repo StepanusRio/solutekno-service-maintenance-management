@@ -271,6 +271,7 @@ export interface PerformanceRow {
 export interface PerformanceReportResponse {
   meta: DashboardMeta;
   attributionMode: 'resolved_snapshot' | 'current_assignment';
+  legacyFallbackCount: number;
   disclaimer: string;
   rows: PerformanceRow[];
 }

@@ -152,6 +152,8 @@ describe('Dashboard & Reports M7 (e2e)', () => {
 
     expect(teamRes.body.attributionMode).toBe('resolved_snapshot');
     expect(techRes.body.attributionMode).toBe('resolved_snapshot');
+    expect(typeof teamRes.body.legacyFallbackCount).toBe('number');
+    expect(typeof techRes.body.legacyFallbackCount).toBe('number');
 
     const assetConditionSum = assetRes.body.byCondition.reduce(
       (acc: number, item: { count: number }) => acc + item.count,

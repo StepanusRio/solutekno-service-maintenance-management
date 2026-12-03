@@ -437,10 +437,18 @@ export default function ReportsPage() {
         <div className="space-y-6">
           <div className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 p-4 text-xs text-slate-700">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0F4C81]" aria-hidden="true" />
-            <p>
-              {teamPerfQuery.data?.disclaimer ??
-                'Active workload uses current assignment; resolved metrics use the assignment snapshot captured at RESOLVED transition.'}
-            </p>
+            <div className="space-y-1">
+              <p>
+                {teamPerfQuery.data?.disclaimer ??
+                  'Active workload uses current assignment; resolved metrics use the assignment snapshot captured at RESOLVED transition.'}
+              </p>
+              {teamPerfQuery.data && teamPerfQuery.data.legacyFallbackCount > 0 ? (
+                <p className="font-medium text-amber-900">
+                  Legacy fallback active on {teamPerfQuery.data.legacyFallbackCount}{' '}
+                  record(s) without captured snapshot.
+                </p>
+              ) : null}
+            </div>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">

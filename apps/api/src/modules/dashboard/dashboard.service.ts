@@ -261,13 +261,13 @@ export class DashboardService {
           numerator: cancelled,
           denominator: total,
           cohortLabel:
-            'Current CANCELLED share of work orders created in selected period',
+            'Overall cohort cancellation rate: CANCELLED / total work orders created in selected period * 100',
         },
         averageResponseTime: {
           minutes: avgResponseMinutes,
           sampleCount: responseSampleCount,
           definition:
-            'Elapsed minutes from first OPEN (CREATED) timestamp to first IN_PROGRESS transition',
+            'Elapsed minutes from earliest CREATED (OPEN) activity (fallback: work_orders.created_at) to earliest STATUS_CHANGED (IN_PROGRESS)',
         },
         averageResolutionTime: {
           minutes: avgMinutes,
@@ -866,7 +866,12 @@ export class DashboardService {
         .addSelect(`COALESCE(dim.name, 'Unassigned')`, 'name');
     }
 
-    const [activeRows, resolvedRows] = await Promise.all([
+    const snapshotColumn =
+      dimension === 'team' ? 'wo.resolved_team_id' : 'wo.resolved_assignee_id';
+    const currentColumn =
+      dimension === 'team' ? 'wo.team_id' : 'wo.assignee_id';
+
+    const [activeRows, resolvedRows, fallbackRow] = await Promise.all([
       activeQb
         .addSelect('COUNT(*)', 'activeWorkload')
         .addSelect(
@@ -901,6 +906,19 @@ export class DashboardService {
           resolutionSampleCount: string;
           avgMinutes: string | null;
         }>(),
+      applyWorkOrderFilters(
+        this.workOrderRepository.createQueryBuilder('wo'),
+        actor,
+        query,
+        range,
+      )
+        .select('COUNT(*)', 'count')
+        .andWhere('wo.resolvedAt IS NOT NULL')
+        .andWhere('wo.status != :cancelledStatus', {
+          cancelledStatus: WorkOrderStatus.CANCELLED,
+        })
+        .andWhere(`${snapshotColumn} IS NULL AND ${currentColumn} IS NOT NULL`)
+        .getRawOne<{ count: string }>(),
     ]);
 
     const merged = new Map<string, PerformanceRow>();
@@ -943,11 +961,16 @@ export class DashboardService {
         b.resolvedCount + b.activeWorkload - (a.resolvedCount + a.activeWorkload),
     );
 
+    const legacyFallbackCount = Number.parseInt(fallbackRow?.count ?? '0', 10);
+
     return {
       meta: buildDashboardMeta(query, range, now),
       attributionMode: 'resolved_snapshot',
+      legacyFallbackCount,
       disclaimer:
-        'Active workload uses current assignment; resolved metrics use the assignment snapshot captured at RESOLVED transition (pre-migration rows fall back to current assignment).',
+        legacyFallbackCount > 0
+          ? `Active workload uses current assignment. ${legacyFallbackCount} legacy resolved ticket(s) lacked a resolved snapshot and fell back to current assignment; remaining resolved metrics use exact RESOLVED-time snapshots.`
+          : 'Active workload uses current assignment; all resolved metrics in this view use exact assignment snapshots captured at RESOLVED transition.',
       rows,
     };
   }
