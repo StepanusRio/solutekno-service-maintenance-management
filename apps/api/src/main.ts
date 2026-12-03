@@ -10,6 +10,11 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
 
+  const expressApp = app.getHttpAdapter().getInstance() as {
+    set?: (key: string, val: unknown) => void;
+  };
+  expressApp.set?.('trust proxy', 1);
+
   app.use(cookieParser());
   app.setGlobalPrefix('api/v1');
 

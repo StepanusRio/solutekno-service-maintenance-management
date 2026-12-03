@@ -1,9 +1,16 @@
 name: ssm-solutekno-service-maintenance-management
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -25,8 +32,9 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     env_file:
-      - ./.env
+      - ${SSM_ENV_FILE:-./.env}
     environment:
       NODE_ENV: production
       PORT: 3001
@@ -35,8 +43,8 @@ services:
     expose:
       - "3001"
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
     networks:
       - backend
       - frontend
@@ -49,16 +57,18 @@ services:
 
   migrate:
     image: ${API_IMAGE:-solutekno-api:local}
+    profiles: ["migrate"]
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    logging: *default-logging
     env_file:
-      - ./.env
+      - ${SSM_ENV_FILE:-./.env}
     environment:
       NODE_ENV: production
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
-    command: ["sh", "-c", "pnpm exec typeorm migration:run -d dist/database/data-source.js"]
+    command: ["sh", "-c", "./node_modules/.bin/typeorm migration:run -d dist/database/data-source.js"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -74,6 +84,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
     restart: unless-stopped
+    logging: *default-logging
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -90,22 +101,24 @@ services:
       start_period: 30s
 
   nginx:
+    image: ${NGINX_IMAGE:-solutekno-nginx:local}
     build:
       context: ./infra/docker/nginx
     restart: unless-stopped
+    logging: *default-logging
     environment:
       APP_DOMAIN: ${APP_DOMAIN:-}
     ports:
-      - "80:80"
-      - "443:443"
+      - "${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_HTTPS_PORT:-443}:443"
     volumes:
       - certbot_webroot:/var/www/certbot:ro
       - letsencrypt_data:/etc/letsencrypt:ro
     depends_on:
       web:
-        condition: service_started
+        condition: service_healthy
       api:
-        condition: service_started
+        condition: service_healthy
     networks:
       - frontend
     healthcheck:
@@ -117,6 +130,7 @@ services:
   certbot:
     image: certbot/certbot:v3.2.0
     profiles: ["tls"]
+    logging: *default-logging
     environment:
       APP_DOMAIN: ${APP_DOMAIN:-}
       CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}

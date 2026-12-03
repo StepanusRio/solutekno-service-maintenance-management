@@ -1,0 +1,121 @@
+name: Release & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Release action (deploy or rollback)"
+        required: true
+        default: "deploy"
+        type: choice
+        options:
+          - deploy
+          - rollback
+      image_tag:
+        description: "Immutable image tag to deploy or roll back to (defaults to commit SHA)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/ssm
+
+jobs:
+  build-and-push:
+    name: Build & Push Immutable Images
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.inputs.action == 'deploy'
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute immutable tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::12}" >> $GITHUB_OUTPUT
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-api:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-api:latest
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=/api/v1
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-web:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-web:latest
+
+      - name: Build and push Nginx image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./infra/docker/nginx
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-nginx:${{ steps.meta.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-nginx:latest
+
+  deploy-or-rollback:
+    name: Controlled VPS Deploy / Rollback
+    needs: [build-and-push]
+    if: always() && (github.event_name == 'workflow_dispatch') && (needs.build-and-push.result == 'success' || github.event.inputs.action == 'rollback')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Execute remote deploy or rollback over SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          TARGET_TAG: ${{ github.event.inputs.image_tag || needs.build-and-push.outputs.tag }}
+          ACTION: ${{ github.event.inputs.action }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$SSH_KEY" ]; then
+            echo "Production SSH secrets are not configured."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_deploy "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<EOF
+            set -euo pipefail
+            cd "${DEPLOY_PATH}"
+            export API_IMAGE="${REGISTRY}/${IMAGE_PREFIX}-api:${TARGET_TAG}"
+            export WEB_IMAGE="${REGISTRY}/${IMAGE_PREFIX}-web:${TARGET_TAG}"
+            export NGINX_IMAGE="${REGISTRY}/${IMAGE_PREFIX}-nginx:${TARGET_TAG}"
+            docker compose pull api web nginx
+            if [ "${ACTION}" = "deploy" ]; then
+              ./infra/scripts/backup-postgres.sh
+              docker compose --profile migrate run --rm migrate
+            fi
+            docker compose up -d --remove-orphans
+            ./infra/scripts/healthcheck-monitor.sh
+          EOF
