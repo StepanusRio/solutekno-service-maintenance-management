@@ -439,7 +439,7 @@ export default function ReportsPage() {
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0F4C81]" aria-hidden="true" />
             <p>
               {teamPerfQuery.data?.disclaimer ??
-                'Metrics reflect volume and elapsed time using current assignment; historical reassignment snapshots are not stored in activity logs.'}
+                'Active workload uses current assignment; resolved metrics use the assignment snapshot captured at RESOLVED transition.'}
             </p>
           </div>
 

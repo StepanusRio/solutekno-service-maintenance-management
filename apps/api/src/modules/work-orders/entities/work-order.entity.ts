@@ -85,6 +85,20 @@ export class WorkOrder extends BaseEntity {
   @Column({ name: 'resolved_at', type: 'timestamptz', nullable: true })
   resolvedAt!: Date | null;
 
+  @Column({ name: 'resolved_assignee_id', type: 'bigint', nullable: true })
+  resolvedAssigneeId!: string | null;
+
+  @ManyToOne('User', { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'resolved_assignee_id' })
+  resolvedAssignee!: User | null;
+
+  @Column({ name: 'resolved_team_id', type: 'bigint', nullable: true })
+  resolvedTeamId!: string | null;
+
+  @ManyToOne('Team', { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'resolved_team_id' })
+  resolvedTeam!: Team | null;
+
   @Column({ name: 'closed_at', type: 'timestamptz', nullable: true })
   closedAt!: Date | null;
 

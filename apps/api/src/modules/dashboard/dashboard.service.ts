@@ -52,6 +52,14 @@ const AGING_BUCKET_KEYS: readonly AgingBucketKey[] = [
   '>14d',
 ];
 
+const FIRST_OPEN_SUBQUERY = `(
+  SELECT work_order_id, MIN(created_at) AS first_open_at
+  FROM work_order_activities
+  WHERE activity_type = '${ActivityType.CREATED}'
+    AND new_value = '${WorkOrderStatus.OPEN}'
+  GROUP BY work_order_id
+)`;
+
 const FIRST_IN_PROGRESS_SUBQUERY = `(
   SELECT work_order_id, MIN(created_at) AS first_in_progress_at
   FROM work_order_activities
@@ -87,6 +95,7 @@ export class DashboardService {
       priorityRows,
       categoryRows,
       overdueRow,
+      responseRow,
       durationRow,
       assetRows,
       recentEntities,
@@ -121,6 +130,30 @@ export class DashboardService {
           terminalStatuses: Array.from(TERMINAL_STATUSES),
         })
         .getRawOne<{ count: string }>(),
+      baseQb
+        .clone()
+        .leftJoin(
+          FIRST_OPEN_SUBQUERY,
+          'first_open',
+          'first_open.work_order_id = wo.id',
+        )
+        .innerJoin(
+          FIRST_IN_PROGRESS_SUBQUERY,
+          'first_prog',
+          'first_prog.work_order_id = wo.id',
+        )
+        .select('COUNT(*)', 'sampleCount')
+        .addSelect(
+          'AVG(EXTRACT(EPOCH FROM (first_prog.first_in_progress_at - COALESCE(first_open.first_open_at, wo.created_at))) / 60.0)',
+          'avgMinutes',
+        )
+        .andWhere('wo.status != :cancelledStatus', {
+          cancelledStatus: WorkOrderStatus.CANCELLED,
+        })
+        .andWhere(
+          'first_prog.first_in_progress_at >= COALESCE(first_open.first_open_at, wo.created_at)',
+        )
+        .getRawOne<{ sampleCount: string; avgMinutes: string | null }>(),
       baseQb
         .clone()
         .innerJoin(
@@ -183,10 +216,21 @@ export class DashboardService {
     const onHold = statusCountMap.get(WorkOrderStatus.ON_HOLD) ?? 0;
     const resolved = statusCountMap.get(WorkOrderStatus.RESOLVED) ?? 0;
     const closed = statusCountMap.get(WorkOrderStatus.CLOSED) ?? 0;
+    const cancelled = statusCountMap.get(WorkOrderStatus.CANCELLED) ?? 0;
     const activeBacklog = open + assigned + inProgress + onHold;
     const completionNumerator = resolved + closed;
     const completionRate =
       total > 0 ? Number(((completionNumerator / total) * 100).toFixed(1)) : null;
+    const cancelledRate =
+      total > 0 ? Number(((cancelled / total) * 100).toFixed(1)) : null;
+
+    const responseSampleCount = Number.parseInt(responseRow?.sampleCount ?? '0', 10);
+    const avgResponseMinutes =
+      responseSampleCount > 0 &&
+      responseRow?.avgMinutes !== null &&
+      responseRow?.avgMinutes !== undefined
+        ? Number(Number.parseFloat(responseRow.avgMinutes).toFixed(1))
+        : null;
 
     const sampleCount = Number.parseInt(durationRow?.sampleCount ?? '0', 10);
     const avgMinutes =
@@ -204,12 +248,26 @@ export class DashboardService {
         overdue: Number.parseInt(overdueRow?.count ?? '0', 10),
         resolved,
         closed,
+        cancelled,
         completionRate: {
           rate: completionRate,
           numerator: completionNumerator,
           denominator: total,
           cohortLabel:
             'Current RESOLVED + CLOSED share of work orders created in selected period',
+        },
+        cancelledRate: {
+          rate: cancelledRate,
+          numerator: cancelled,
+          denominator: total,
+          cohortLabel:
+            'Current CANCELLED share of work orders created in selected period',
+        },
+        averageResponseTime: {
+          minutes: avgResponseMinutes,
+          sampleCount: responseSampleCount,
+          definition:
+            'Elapsed minutes from first OPEN (CREATED) timestamp to first IN_PROGRESS transition',
         },
         averageResolutionTime: {
           minutes: avgMinutes,
@@ -751,87 +809,145 @@ export class DashboardService {
     const now = new Date();
     const range = resolveDateRange(query);
 
-    const qb = applyWorkOrderFilters(
+    const activeQb = applyWorkOrderFilters(
       this.workOrderRepository.createQueryBuilder('wo'),
       actor,
       query,
       range,
-    ).leftJoin(
-      FIRST_IN_PROGRESS_SUBQUERY,
-      'first_prog',
-      'first_prog.work_order_id = wo.id',
-    );
+    ).andWhere('wo.status IN (:...activeStatuses)', {
+      activeStatuses: ACTIVE_BACKLOG_STATUSES,
+    });
 
     if (dimension === 'team') {
-      qb.leftJoin('wo.team', 'dim')
+      activeQb
+        .leftJoin('wo.team', 'dim')
         .select('dim.uuid', 'uuid')
         .addSelect(`COALESCE(dim.name, 'Unassigned')`, 'name');
     } else {
-      qb.leftJoin('wo.assignee', 'dim')
+      activeQb
+        .leftJoin('wo.assignee', 'dim')
         .select('dim.uuid', 'uuid')
         .addSelect(`COALESCE(dim.name, 'Unassigned')`, 'name');
     }
 
-    const rawRows = await qb
-      .addSelect(
-        `COUNT(CASE WHEN wo.status IN (:...activeStatuses) THEN 1 END)`,
-        'activeWorkload',
+    const resolvedQb = applyWorkOrderFilters(
+      this.workOrderRepository.createQueryBuilder('wo'),
+      actor,
+      query,
+      range,
+    )
+      .leftJoin(
+        FIRST_IN_PROGRESS_SUBQUERY,
+        'first_prog',
+        'first_prog.work_order_id = wo.id',
       )
-      .addSelect(
-        `COUNT(CASE WHEN wo.status IN (:...activeStatuses) AND wo.dueDate IS NOT NULL AND wo.dueDate < :now THEN 1 END)`,
-        'overdueWorkload',
-      )
-      .addSelect(
-        `COUNT(CASE WHEN wo.resolvedAt IS NOT NULL AND wo.status != :cancelledStatus THEN 1 END)`,
-        'resolvedCount',
-      )
-      .addSelect(
-        `COUNT(CASE WHEN wo.resolvedAt IS NOT NULL AND wo.status != :cancelledStatus AND first_prog.first_in_progress_at IS NOT NULL AND wo.resolvedAt >= first_prog.first_in_progress_at THEN 1 END)`,
-        'resolutionSampleCount',
-      )
-      .addSelect(
-        `AVG(CASE WHEN wo.resolvedAt IS NOT NULL AND wo.status != :cancelledStatus AND first_prog.first_in_progress_at IS NOT NULL AND wo.resolvedAt >= first_prog.first_in_progress_at THEN EXTRACT(EPOCH FROM (wo.resolved_at - first_prog.first_in_progress_at)) / 60.0 END)`,
-        'avgMinutes',
-      )
-      .setParameters({
-        activeStatuses: ACTIVE_BACKLOG_STATUSES,
+      .andWhere('wo.resolvedAt IS NOT NULL')
+      .andWhere('wo.status != :cancelledStatus', {
         cancelledStatus: WorkOrderStatus.CANCELLED,
-        now,
-      })
-      .groupBy('dim.uuid')
-      .addGroupBy('dim.name')
-      .orderBy('COUNT(wo.id)', 'DESC')
-      .getRawMany<{
-        uuid: string | null;
-        name: string;
-        activeWorkload: string;
-        overdueWorkload: string;
-        resolvedCount: string;
-        resolutionSampleCount: string;
-        avgMinutes: string | null;
-      }>();
+      });
 
-    const rows: PerformanceRow[] = rawRows.map((row) => {
-      const sampleCount = Number.parseInt(row.resolutionSampleCount, 10);
-      return {
-        uuid: row.uuid,
-        name: row.name,
-        activeWorkload: Number.parseInt(row.activeWorkload, 10),
-        overdueWorkload: Number.parseInt(row.overdueWorkload, 10),
-        resolvedCount: Number.parseInt(row.resolvedCount, 10),
-        averageResolutionMinutes:
-          sampleCount > 0 && row.avgMinutes !== null
-            ? Number(Number.parseFloat(row.avgMinutes).toFixed(1))
-            : null,
-        resolutionSampleCount: sampleCount,
+    if (dimension === 'team') {
+      resolvedQb
+        .leftJoin(
+          'teams',
+          'dim',
+          'dim.id = COALESCE(wo.resolved_team_id, wo.team_id)',
+        )
+        .select('dim.uuid', 'uuid')
+        .addSelect(`COALESCE(dim.name, 'Unassigned')`, 'name');
+    } else {
+      resolvedQb
+        .leftJoin(
+          'users',
+          'dim',
+          'dim.id = COALESCE(wo.resolved_assignee_id, wo.assignee_id)',
+        )
+        .select('dim.uuid', 'uuid')
+        .addSelect(`COALESCE(dim.name, 'Unassigned')`, 'name');
+    }
+
+    const [activeRows, resolvedRows] = await Promise.all([
+      activeQb
+        .addSelect('COUNT(*)', 'activeWorkload')
+        .addSelect(
+          `COUNT(CASE WHEN wo.dueDate IS NOT NULL AND wo.dueDate < :now THEN 1 END)`,
+          'overdueWorkload',
+        )
+        .setParameter('now', now)
+        .groupBy('dim.uuid')
+        .addGroupBy('dim.name')
+        .getRawMany<{
+          uuid: string | null;
+          name: string;
+          activeWorkload: string;
+          overdueWorkload: string;
+        }>(),
+      resolvedQb
+        .addSelect('COUNT(*)', 'resolvedCount')
+        .addSelect(
+          `COUNT(CASE WHEN first_prog.first_in_progress_at IS NOT NULL AND wo.resolvedAt >= first_prog.first_in_progress_at THEN 1 END)`,
+          'resolutionSampleCount',
+        )
+        .addSelect(
+          `AVG(CASE WHEN first_prog.first_in_progress_at IS NOT NULL AND wo.resolvedAt >= first_prog.first_in_progress_at THEN EXTRACT(EPOCH FROM (wo.resolved_at - first_prog.first_in_progress_at)) / 60.0 END)`,
+          'avgMinutes',
+        )
+        .groupBy('dim.uuid')
+        .addGroupBy('dim.name')
+        .getRawMany<{
+          uuid: string | null;
+          name: string;
+          resolvedCount: string;
+          resolutionSampleCount: string;
+          avgMinutes: string | null;
+        }>(),
+    ]);
+
+    const merged = new Map<string, PerformanceRow>();
+    const ensureRow = (uuid: string | null, name: string): PerformanceRow => {
+      const key = uuid ?? 'unassigned';
+      const existing = merged.get(key);
+      if (existing) return existing;
+      const created: PerformanceRow = {
+        uuid,
+        name,
+        activeWorkload: 0,
+        overdueWorkload: 0,
+        resolvedCount: 0,
+        averageResolutionMinutes: null,
+        resolutionSampleCount: 0,
       };
-    });
+      merged.set(key, created);
+      return created;
+    };
+
+    for (const row of activeRows) {
+      const target = ensureRow(row.uuid, row.name);
+      target.activeWorkload = Number.parseInt(row.activeWorkload, 10);
+      target.overdueWorkload = Number.parseInt(row.overdueWorkload, 10);
+    }
+
+    for (const row of resolvedRows) {
+      const target = ensureRow(row.uuid, row.name);
+      const sampleCount = Number.parseInt(row.resolutionSampleCount, 10);
+      target.resolvedCount = Number.parseInt(row.resolvedCount, 10);
+      target.resolutionSampleCount = sampleCount;
+      target.averageResolutionMinutes =
+        sampleCount > 0 && row.avgMinutes !== null
+          ? Number(Number.parseFloat(row.avgMinutes).toFixed(1))
+          : null;
+    }
+
+    const rows = Array.from(merged.values()).sort(
+      (a, b) =>
+        b.resolvedCount + b.activeWorkload - (a.resolvedCount + a.activeWorkload),
+    );
 
     return {
       meta: buildDashboardMeta(query, range, now),
-      attributionMode: 'current_assignment',
+      attributionMode: 'resolved_snapshot',
       disclaimer:
-        'Metrics reflect volume and elapsed time using current assignment; historical reassignment snapshots are not stored in activity logs.',
+        'Active workload uses current assignment; resolved metrics use the assignment snapshot captured at RESOLVED transition (pre-migration rows fall back to current assignment).',
       rows,
     };
   }

@@ -466,7 +466,9 @@ export class WorkOrdersService {
       wo.status = dto.status;
       if (dto.status === WorkOrderStatus.RESOLVED) {
         wo.resolutionSummary = dto.resolutionSummary!.trim();
-        wo.resolvedAt = now;
+        wo.resolvedAt = wo.resolvedAt ?? now;
+        wo.resolvedAssigneeId = wo.resolvedAssigneeId ?? wo.assigneeId;
+        wo.resolvedTeamId = wo.resolvedTeamId ?? wo.teamId;
       } else if (dto.status === WorkOrderStatus.CLOSED) {
         wo.closedAt = now;
       }

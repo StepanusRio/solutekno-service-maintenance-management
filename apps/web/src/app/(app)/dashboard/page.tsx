@@ -411,7 +411,7 @@ export default function DashboardPage() {
               })}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <Card className="p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -431,6 +431,51 @@ export default function DashboardPage() {
                   </div>
                   <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800">
                     <Gauge className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600">
+                      Cancelled Rate
+                    </p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                      {summary.kpis.cancelledRate.rate !== null
+                        ? `${summary.kpis.cancelledRate.rate}%`
+                        : 'N/A'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {summary.kpis.cancelledRate.numerator} of{' '}
+                      {summary.kpis.cancelledRate.denominator} cohort tickets
+                      cancelled
+                    </p>
+                  </div>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-red-800">
+                    <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600">
+                      Average Response Time
+                    </p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                      {summary.kpis.averageResponseTime.minutes !== null
+                        ? `${summary.kpis.averageResponseTime.minutes} min`
+                        : 'N/A'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      OPEN → IN_PROGRESS ·{' '}
+                      {summary.kpis.averageResponseTime.sampleCount} samples
+                    </p>
+                  </div>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                    <Clock className="h-5 w-5" aria-hidden="true" />
                   </span>
                 </div>
               </Card>

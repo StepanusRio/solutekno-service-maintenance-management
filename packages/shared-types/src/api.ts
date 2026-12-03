@@ -182,7 +182,10 @@ export interface DashboardSummary {
     overdue: number;
     resolved: number;
     closed: number;
+    cancelled: number;
     completionRate: DashboardCompletionRate;
+    cancelledRate: DashboardCompletionRate;
+    averageResponseTime: DashboardAverageDuration;
     averageResolutionTime: DashboardAverageDuration;
   };
   byStatus: DashboardCountItem<WorkOrderStatus>[];
@@ -267,7 +270,7 @@ export interface PerformanceRow {
 
 export interface PerformanceReportResponse {
   meta: DashboardMeta;
-  attributionMode: 'current_assignment';
+  attributionMode: 'resolved_snapshot' | 'current_assignment';
   disclaimer: string;
   rows: PerformanceRow[];
 }
