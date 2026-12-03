@@ -3,8 +3,8 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-} from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+} from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
 import {
   ActivityType,
   AuthUser,
@@ -14,13 +14,13 @@ import {
   WorkOrderPriority,
   WorkOrderStatus,
   WorkOrderSummary,
-} from '@ssm/shared-types';
-import { DataSource, EntityManager, Repository } from 'typeorm';
-import { paginateQueryBuilder } from '../../common/utils/pagination.util';
-import { Asset } from '../assets/entities/asset.entity';
-import { Category } from '../categories/entities/category.entity';
-import { Team } from '../teams/entities/team.entity';
-import { User } from '../users/entities/user.entity';
+} from "@ssm/shared-types";
+import { DataSource, EntityManager, Repository } from "typeorm";
+import { paginateQueryBuilder } from "../../common/utils/pagination.util";
+import { Asset } from "../assets/entities/asset.entity";
+import { Category } from "../categories/entities/category.entity";
+import { Team } from "../teams/entities/team.entity";
+import { User } from "../users/entities/user.entity";
 import {
   AddWorkOrderNoteDto,
   AssignWorkOrderDto,
@@ -28,15 +28,15 @@ import {
   QueryWorkOrdersDto,
   TransitionWorkOrderDto,
   UpdateWorkOrderDto,
-} from './dto/work-order.dto';
-import { WorkOrderActivity } from './entities/work-order-activity.entity';
-import { WorkOrder } from './entities/work-order.entity';
-import { WorkOrderNumberService } from './work-order-number.service';
+} from "./dto/work-order.dto";
+import { WorkOrderActivity } from "./entities/work-order-activity.entity";
+import { WorkOrder } from "./entities/work-order.entity";
+import { WorkOrderNumberService } from "./work-order-number.service";
 import {
   isWorkOrderOverdue,
   TERMINAL_STATUSES,
   validateWorkOrderTransition,
-} from './work-order-workflow';
+} from "./work-order-workflow";
 
 @Injectable()
 export class WorkOrdersService {
@@ -103,57 +103,57 @@ export class WorkOrdersService {
     actor: AuthUser,
   ): Promise<PaginatedResponse<WorkOrderSummary>> {
     const qb = this.workOrderRepository
-      .createQueryBuilder('wo')
-      .leftJoinAndSelect('wo.requester', 'requester')
-      .leftJoinAndSelect('wo.assignee', 'assignee')
-      .leftJoinAndSelect('wo.team', 'team')
-      .leftJoinAndSelect('wo.category', 'category')
-      .leftJoinAndSelect('wo.asset', 'asset');
+      .createQueryBuilder("wo")
+      .leftJoinAndSelect("wo.requester", "requester")
+      .leftJoinAndSelect("wo.assignee", "assignee")
+      .leftJoinAndSelect("wo.team", "team")
+      .leftJoinAndSelect("wo.category", "category")
+      .leftJoinAndSelect("wo.asset", "asset");
 
     if (actor.role === UserRole.REQUESTER) {
-      qb.andWhere('wo.requesterId = :actorId', { actorId: actor.id });
+      qb.andWhere("wo.requesterId = :actorId", { actorId: actor.id });
     } else if (actor.role === UserRole.TECHNICIAN) {
       if (actor.teamId) {
-        qb.andWhere(
-          '(wo.assigneeId = :actorId OR wo.teamId = :teamId)',
-          { actorId: actor.id, teamId: actor.teamId },
-        );
+        qb.andWhere("(wo.assigneeId = :actorId OR wo.teamId = :teamId)", {
+          actorId: actor.id,
+          teamId: actor.teamId,
+        });
       } else {
-        qb.andWhere('wo.assigneeId = :actorId', { actorId: actor.id });
+        qb.andWhere("wo.assigneeId = :actorId", { actorId: actor.id });
       }
     }
 
     if (query.status) {
-      qb.andWhere('wo.status = :status', { status: query.status });
+      qb.andWhere("wo.status = :status", { status: query.status });
     }
     if (query.priority) {
-      qb.andWhere('wo.priority = :priority', { priority: query.priority });
+      qb.andWhere("wo.priority = :priority", { priority: query.priority });
     }
     if (query.categoryUuid) {
-      qb.andWhere('category.uuid = :categoryUuid', {
+      qb.andWhere("category.uuid = :categoryUuid", {
         categoryUuid: query.categoryUuid,
       });
     }
     if (query.assigneeUuid) {
-      qb.andWhere('assignee.uuid = :assigneeUuid', {
+      qb.andWhere("assignee.uuid = :assigneeUuid", {
         assigneeUuid: query.assigneeUuid,
       });
     }
     if (query.teamUuid) {
-      qb.andWhere('team.uuid = :teamUuid', { teamUuid: query.teamUuid });
+      qb.andWhere("team.uuid = :teamUuid", { teamUuid: query.teamUuid });
     }
     if (query.assetUuid) {
-      qb.andWhere('asset.uuid = :assetUuid', { assetUuid: query.assetUuid });
+      qb.andWhere("asset.uuid = :assetUuid", { assetUuid: query.assetUuid });
     }
     if (query.overdue === true) {
-      qb.andWhere('wo.dueDate IS NOT NULL AND wo.dueDate < :now', {
+      qb.andWhere("wo.dueDate IS NOT NULL AND wo.dueDate < :now", {
         now: new Date(),
-      }).andWhere('wo.status NOT IN (:...terminalStatuses)', {
+      }).andWhere("wo.status NOT IN (:...terminalStatuses)", {
         terminalStatuses: Array.from(TERMINAL_STATUSES),
       });
     } else if (query.overdue === false) {
       qb.andWhere(
-        '(wo.dueDate IS NULL OR wo.dueDate >= :now OR wo.status IN (:...terminalStatuses))',
+        "(wo.dueDate IS NULL OR wo.dueDate >= :now OR wo.status IN (:...terminalStatuses))",
         {
           now: new Date(),
           terminalStatuses: Array.from(TERMINAL_STATUSES),
@@ -161,34 +161,37 @@ export class WorkOrdersService {
       );
     }
     if (query.dateFrom) {
-      qb.andWhere('wo.createdAt >= :dateFrom', {
+      qb.andWhere("wo.createdAt >= :dateFrom", {
         dateFrom: new Date(query.dateFrom),
       });
     }
     if (query.dateTo) {
-      qb.andWhere('wo.createdAt <= :dateTo', {
+      qb.andWhere("wo.createdAt <= :dateTo", {
         dateTo: new Date(query.dateTo),
       });
     }
     if (query.search?.trim()) {
       qb.andWhere(
-        '(wo.workOrderNumber ILIKE :search OR wo.subject ILIKE :search OR wo.description ILIKE :search)',
+        "(wo.workOrderNumber ILIKE :search OR wo.subject ILIKE :search OR wo.description ILIKE :search)",
         { search: `%${query.search.trim()}%` },
       );
     }
 
-    const sortColumnMap: Record<QueryWorkOrdersDto['sortBy'], string> = {
-      createdAt: 'wo.createdAt',
-      updatedAt: 'wo.updatedAt',
-      dueDate: 'wo.dueDate',
-      priority: 'wo.priority',
+    const sortColumnMap: Record<QueryWorkOrdersDto["sortBy"], string> = {
+      createdAt: "wo.createdAt",
+      updatedAt: "wo.updatedAt",
+      dueDate: "wo.dueDate",
+      priority: "wo.priority",
     };
-    qb.orderBy(sortColumnMap[query.sortBy], query.sortOrder ?? 'DESC');
+    qb.orderBy(sortColumnMap[query.sortBy], query.sortOrder ?? "DESC");
 
     return paginateQueryBuilder(qb, query, (wo) => this.toSummary(wo));
   }
 
-  async findOneByUuid(uuid: string, actor: AuthUser): Promise<WorkOrderSummary> {
+  async findOneByUuid(
+    uuid: string,
+    actor: AuthUser,
+  ): Promise<WorkOrderSummary> {
     const wo = await this.loadAccessibleWorkOrder(uuid, actor);
     return this.toSummary(wo);
   }
@@ -201,7 +204,7 @@ export class WorkOrdersService {
       where: { uuid: dto.categoryUuid },
     });
     if (!category || !category.isActive) {
-      throw new NotFoundException('Active category not found');
+      throw new NotFoundException("Active category not found");
     }
 
     let assetId: string | null = null;
@@ -210,7 +213,7 @@ export class WorkOrdersService {
         where: { uuid: dto.assetUuid },
       });
       if (!asset) {
-        throw new NotFoundException('Referenced asset not found');
+        throw new NotFoundException("Referenced asset not found");
       }
       assetId = asset.id;
     }
@@ -267,12 +270,12 @@ export class WorkOrdersService {
         wo.status === WorkOrderStatus.OPEN;
       if (!isOwnOpen) {
         throw new ForbiddenException(
-          'Only managers/admins or requesters of OPEN tickets may edit fields',
+          "Only managers/admins or requesters of OPEN tickets may edit fields",
         );
       }
       if (dto.priority !== undefined || dto.dueDate !== undefined) {
         throw new ForbiddenException(
-          'Only managers or admins may modify priority or due date',
+          "Only managers or admins may modify priority or due date",
         );
       }
     }
@@ -290,7 +293,7 @@ export class WorkOrdersService {
         where: { uuid: dto.categoryUuid },
       });
       if (!category || !category.isActive) {
-        throw new NotFoundException('Active category not found');
+        throw new NotFoundException("Active category not found");
       }
       wo.categoryId = category.id;
       wo.category = category;
@@ -305,7 +308,7 @@ export class WorkOrdersService {
           where: { uuid: dto.assetUuid },
         });
         if (!asset) {
-          throw new NotFoundException('Referenced asset not found');
+          throw new NotFoundException("Referenced asset not found");
         }
         wo.assetId = asset.id;
         wo.asset = asset;
@@ -345,7 +348,7 @@ export class WorkOrdersService {
   ): Promise<WorkOrderSummary> {
     if (dto.assigneeUuid === undefined && dto.teamUuid === undefined) {
       throw new BadRequestException(
-        'Provide at least assigneeUuid or teamUuid to assign',
+        "Provide at least assigneeUuid or teamUuid to assign",
       );
     }
 
@@ -367,7 +370,7 @@ export class WorkOrdersService {
           where: { uuid: dto.assigneeUuid },
         });
         if (!assignee || !assignee.isActive) {
-          throw new NotFoundException('Active assignee user not found');
+          throw new NotFoundException("Active assignee user not found");
         }
         wo.assigneeId = assignee.id;
         wo.assignee = assignee;
@@ -386,7 +389,7 @@ export class WorkOrdersService {
           where: { uuid: dto.teamUuid },
         });
         if (!team || !team.isActive) {
-          throw new NotFoundException('Active team not found');
+          throw new NotFoundException("Active team not found");
         }
         wo.teamId = team.id;
         wo.team = team;
@@ -410,7 +413,7 @@ export class WorkOrdersService {
         teamName ? `Team: ${teamName}` : null,
       ]
         .filter(Boolean)
-        .join(' | ');
+        .join(" | ");
 
       await actRepo.save(
         actRepo.create({
@@ -418,8 +421,8 @@ export class WorkOrdersService {
           actorId: actor.id,
           activityType: ActivityType.ASSIGNED,
           previousValue: null,
-          newValue: targetSummary || 'Unassigned',
-          description: dto.note ?? (targetSummary || 'Assignment updated.'),
+          newValue: targetSummary || "Unassigned",
+          description: dto.note ?? (targetSummary || "Assignment updated."),
         }),
       );
 
@@ -508,7 +511,7 @@ export class WorkOrdersService {
     const activities = await this.activityRepository.find({
       where: { workOrderId: wo.id },
       relations: { actor: true },
-      order: { createdAt: 'ASC', id: 'ASC' },
+      order: { createdAt: "ASC", id: "ASC" },
     });
 
     return activities.map((act) => ({
@@ -539,22 +542,26 @@ export class WorkOrdersService {
       wo.assigneeId !== actor.id &&
       (!actor.teamId || wo.teamId !== actor.teamId)
     ) {
-      throw new ForbiddenException('Cannot add notes outside your assigned scope');
+      throw new ForbiddenException(
+        "Cannot add notes outside your assigned scope",
+      );
     }
 
-    const saved = await this.dataSource.transaction(async (manager: EntityManager) => {
-      const actRepo = manager.getRepository(WorkOrderActivity);
-      return actRepo.save(
-        actRepo.create({
-          workOrderId: wo.id,
-          actorId: actor.id,
-          activityType: ActivityType.NOTE_ADDED,
-          previousValue: null,
-          newValue: null,
-          description: dto.description,
-        }),
-      );
-    });
+    const saved = await this.dataSource.transaction(
+      async (manager: EntityManager) => {
+        const actRepo = manager.getRepository(WorkOrderActivity);
+        return actRepo.save(
+          actRepo.create({
+            workOrderId: wo.id,
+            actorId: actor.id,
+            activityType: ActivityType.NOTE_ADDED,
+            previousValue: null,
+            newValue: null,
+            description: dto.description,
+          }),
+        );
+      },
+    );
 
     return {
       uuid: saved.uuid,
@@ -579,13 +586,13 @@ export class WorkOrdersService {
   ): Promise<WorkOrder> {
     const wo = await manager
       .getRepository(WorkOrder)
-      .createQueryBuilder('wo')
-      .setLock('pessimistic_write')
-      .where('wo.uuid = :uuid', { uuid })
+      .createQueryBuilder("wo")
+      .setLock("pessimistic_write")
+      .where("wo.uuid = :uuid", { uuid })
       .getOne();
 
     if (!wo) {
-      throw new NotFoundException('Work order not found');
+      throw new NotFoundException("Work order not found");
     }
 
     this.assertWorkOrderAccess(wo, actor);
@@ -593,11 +600,8 @@ export class WorkOrdersService {
   }
 
   private assertWorkOrderAccess(wo: WorkOrder, actor: AuthUser): void {
-    if (
-      actor.role === UserRole.REQUESTER &&
-      wo.requesterId !== actor.id
-    ) {
-      throw new ForbiddenException('You can only access your own work orders');
+    if (actor.role === UserRole.REQUESTER && wo.requesterId !== actor.id) {
+      throw new ForbiddenException("You can only access your own work orders");
     }
 
     if (actor.role === UserRole.TECHNICIAN) {
@@ -605,7 +609,7 @@ export class WorkOrdersService {
       const isTeamMember = Boolean(actor.teamId && wo.teamId === actor.teamId);
       if (!isAssignedUser && !isTeamMember) {
         throw new ForbiddenException(
-          'You can only access work orders assigned to you or your team',
+          "You can only access work orders assigned to you or your team",
         );
       }
     }
@@ -626,7 +630,7 @@ export class WorkOrdersService {
       },
     });
     if (!wo) {
-      throw new NotFoundException('Work order not found');
+      throw new NotFoundException("Work order not found");
     }
 
     this.assertWorkOrderAccess(wo, actor);
