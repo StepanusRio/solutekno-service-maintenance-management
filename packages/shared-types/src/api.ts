@@ -146,18 +146,172 @@ export interface DashboardCountItem<TKey extends string = string> {
   count: number;
 }
 
+export interface DashboardMeta {
+  timezone: 'Asia/Jakarta';
+  generatedAt: string;
+  startDate: string | null;
+  endDate: string | null;
+  appliedFilters: {
+    teamUuid: string | null;
+    technicianUuid: string | null;
+    priority: WorkOrderPriority | null;
+    status: WorkOrderStatus | null;
+  };
+}
+
+export interface DashboardCompletionRate {
+  rate: number | null;
+  numerator: number;
+  denominator: number;
+  cohortLabel: string;
+}
+
+export interface DashboardAverageDuration {
+  minutes: number | null;
+  sampleCount: number;
+  definition: string;
+}
+
 export interface DashboardSummary {
+  meta: DashboardMeta;
   kpis: {
     total: number;
     open: number;
+    activeBacklog: number;
     inProgress: number;
     overdue: number;
     resolved: number;
     closed: number;
+    completionRate: DashboardCompletionRate;
+    averageResolutionTime: DashboardAverageDuration;
   };
   byStatus: DashboardCountItem<WorkOrderStatus>[];
   byPriority: DashboardCountItem<WorkOrderPriority>[];
   byCategory: Array<{ uuid: string; name: string; count: number }>;
   assetConditions: DashboardCountItem<AssetCondition>[];
   recentWorkOrders: WorkOrderSummary[];
+}
+
+export interface DistributionBucket<TKey extends string = string> {
+  key: TKey;
+  label: string;
+  count: number;
+  percentage: number;
+}
+
+export interface CategoryDistributionItem {
+  uuid: string | null;
+  name: string;
+  count: number;
+  percentage: number;
+}
+
+export interface WorkOrderDistributionResponse {
+  meta: DashboardMeta;
+  total: number;
+  byStatus: DistributionBucket<WorkOrderStatus | 'UNKNOWN'>[];
+  byPriority: DistributionBucket<WorkOrderPriority | 'UNKNOWN'>[];
+  byCategory: CategoryDistributionItem[];
+}
+
+export interface WorkOrderTrendPoint {
+  bucket: string;
+  createdCount: number;
+  resolvedCount: number;
+}
+
+export interface WorkOrderTrendsResponse {
+  meta: DashboardMeta;
+  interval: 'day' | 'week' | 'month';
+  points: WorkOrderTrendPoint[];
+}
+
+export type AgingBucketKey = '0-1d' | '2-3d' | '4-7d' | '8-14d' | '>14d';
+
+export interface BacklogMonitoringItem {
+  uuid: string;
+  workOrderNumber: string;
+  subject: string;
+  status: WorkOrderStatus;
+  priority: WorkOrderPriority;
+  teamName: string | null;
+  assigneeName: string | null;
+  createdAt: string;
+  dueDate: string | null;
+  ageDays: number;
+  agingBucket: AgingBucketKey;
+  isOverdue: boolean;
+  overdueHours: number | null;
+}
+
+export interface BacklogMonitoringResponse {
+  asOf: string;
+  timezone: 'Asia/Jakarta';
+  summary: {
+    totalActiveBacklog: number;
+    overdueCount: number;
+    byAgingBucket: Array<{ bucket: AgingBucketKey; label: string; count: number }>;
+  };
+  items: PaginatedResponse<BacklogMonitoringItem>;
+}
+
+export interface PerformanceRow {
+  uuid: string | null;
+  name: string;
+  activeWorkload: number;
+  overdueWorkload: number;
+  resolvedCount: number;
+  averageResolutionMinutes: number | null;
+  resolutionSampleCount: number;
+}
+
+export interface PerformanceReportResponse {
+  meta: DashboardMeta;
+  attributionMode: 'current_assignment';
+  disclaimer: string;
+  rows: PerformanceRow[];
+}
+
+export interface AssetAnalyticsTopItem {
+  uuid: string;
+  assetCode: string;
+  name: string;
+  condition: AssetCondition;
+  location: string;
+  categoryName: string | null;
+  workOrderCount: number;
+  activeWorkOrderCount: number;
+  overdueWorkOrderCount: number;
+}
+
+export interface AssetAnalyticsResponse {
+  timezone: 'Asia/Jakarta';
+  generatedAt: string;
+  totalAssets: number;
+  byCondition: DistributionBucket<AssetCondition>[];
+  topAssets: AssetAnalyticsTopItem[];
+}
+
+export interface WorkOrderReportRow {
+  uuid: string;
+  workOrderNumber: string;
+  subject: string;
+  status: WorkOrderStatus;
+  priority: WorkOrderPriority;
+  categoryName: string;
+  requesterName: string;
+  teamName: string | null;
+  assigneeName: string | null;
+  assetCode: string | null;
+  assetName: string | null;
+  isOverdue: boolean;
+  createdAt: string;
+  dueDate: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+}
+
+export interface WorkOrderReportResponse {
+  meta: DashboardMeta;
+  report: PaginatedResponse<WorkOrderReportRow>;
 }

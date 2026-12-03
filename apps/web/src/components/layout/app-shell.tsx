@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  BarChart3,
   Briefcase,
   Building2,
   ClipboardList,
@@ -117,6 +118,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: 'Assets',
       href: '/assets',
       icon: Wrench,
+    },
+    {
+      label: 'Reports',
+      href: '/reports',
+      icon: BarChart3,
     },
   ];
 

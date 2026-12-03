@@ -6,12 +6,15 @@ import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   CalendarRange,
   CheckCircle2,
   ClipboardList,
   Clock,
   FolderCheck,
+  Gauge,
   Plus,
+  Timer,
   Wrench,
 } from 'lucide-react';
 import {
@@ -19,9 +22,16 @@ import {
   UserRole,
   WorkOrderPriority,
   WorkOrderStatus,
+  type AssetAnalyticsResponse,
+  type BacklogMonitoringResponse,
   type DashboardSummary,
+  type WorkOrderTrendsResponse,
 } from '@ssm/shared-types';
 import { useCurrentUser } from '@/features/auth/use-auth';
+import {
+  useTeamsListQuery,
+  useUsersListQuery,
+} from '@/features/work-orders/api';
 import { apiClient, getApiErrorMessage } from '@/lib/api-client';
 import {
   CONDITION_LABELS,
@@ -29,7 +39,16 @@ import {
   STATUS_LABELS,
   formatDateTime,
 } from '@/lib/format';
-import { Button, Card, EmptyState, ErrorState, Input, Skeleton } from '@/components/ui/primitives';
+import { canReadUsers } from '@/lib/permissions';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Input,
+  Select,
+  Skeleton,
+} from '@/components/ui/primitives';
 import {
   AssetConditionBadge,
   WorkOrderPriorityBadge,
@@ -38,28 +57,73 @@ import {
 
 export default function DashboardPage() {
   const { data: user } = useCurrentUser();
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [teamUuid, setTeamUuid] = useState('');
+  const [technicianUuid, setTechnicianUuid] = useState('');
+  const [priority, setPriority] = useState<WorkOrderPriority | ''>('');
+  const [status, setStatus] = useState<WorkOrderStatus | ''>('');
 
-  const {
-    data: summary,
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useQuery<DashboardSummary>({
-    queryKey: ['dashboard', 'summary', dateFrom, dateTo],
+  const allowUserList = canReadUsers(user?.role);
+  const teamsQuery = useTeamsListQuery(true);
+  const usersQuery = useUsersListQuery(allowUserList);
+
+  const filterParams: Record<string, string> = {};
+  if (startDate) filterParams.startDate = startDate;
+  if (endDate) filterParams.endDate = endDate;
+  if (teamUuid) filterParams.teamUuid = teamUuid;
+  if (technicianUuid) filterParams.technicianUuid = technicianUuid;
+  if (priority) filterParams.priority = priority;
+  if (status) filterParams.status = status;
+
+  const summaryQuery = useQuery<DashboardSummary>({
+    queryKey: ['dashboard', 'summary', filterParams],
     queryFn: async () => {
-      const params: Record<string, string> = {};
-      if (dateFrom) params.dateFrom = dateFrom;
-      if (dateTo) params.dateTo = dateTo;
       const { data } = await apiClient.get<DashboardSummary>(
         '/dashboard/summary',
-        { params },
+        { params: filterParams },
       );
       return data;
     },
   });
+
+  const trendsQuery = useQuery<WorkOrderTrendsResponse>({
+    queryKey: ['dashboard', 'trends', filterParams],
+    queryFn: async () => {
+      const { data } = await apiClient.get<WorkOrderTrendsResponse>(
+        '/dashboard/work-order-trends',
+        { params: filterParams },
+      );
+      return data;
+    },
+  });
+
+  const backlogQuery = useQuery<BacklogMonitoringResponse>({
+    queryKey: ['dashboard', 'backlog', filterParams],
+    queryFn: async () => {
+      const { data } = await apiClient.get<BacklogMonitoringResponse>(
+        '/dashboard/backlog',
+        { params: { ...filterParams, limit: 8 } },
+      );
+      return data;
+    },
+  });
+
+  const assetAnalyticsQuery = useQuery<AssetAnalyticsResponse>({
+    queryKey: ['dashboard', 'asset-analytics', filterParams],
+    queryFn: async () => {
+      const { data } = await apiClient.get<AssetAnalyticsResponse>(
+        '/dashboard/asset-analytics',
+        { params: filterParams },
+      );
+      return data;
+    },
+  });
+
+  const summary = summaryQuery.data;
+  const trends = trendsQuery.data;
+  const backlog = backlogQuery.data;
+  const assetAnalytics = assetAnalyticsQuery.data;
 
   const roleSubtitle =
     user?.role === UserRole.TECHNICIAN
@@ -68,19 +132,32 @@ export default function DashboardPage() {
         ? 'Your submitted maintenance requests and resolution progress.'
         : 'Real-time work order throughput, SLA overdue watch, and asset health.';
 
+  const hasFilters = Boolean(
+    startDate || endDate || teamUuid || technicianUuid || priority || status,
+  );
+
+  const resetFilters = () => {
+    setStartDate('');
+    setEndDate('');
+    setTeamUuid('');
+    setTechnicianUuid('');
+    setPriority('');
+    setStatus('');
+  };
+
   const kpiCards = summary
     ? [
         {
-          label: 'Total Work Orders',
+          label: 'Total Cohort',
           value: summary.kpis.total,
           href: '/work-orders',
           icon: ClipboardList,
           accent: 'text-[#0F4C81] bg-blue-50',
         },
         {
-          label: 'Open',
-          value: summary.kpis.open,
-          href: `/work-orders?status=${WorkOrderStatus.OPEN}`,
+          label: 'Active Backlog',
+          value: summary.kpis.activeBacklog,
+          href: '/work-orders',
           icon: Clock,
           accent: 'text-slate-700 bg-slate-100',
         },
@@ -118,6 +195,11 @@ export default function DashboardPage() {
       ]
     : [];
 
+  const maxTrendValue = Math.max(
+    1,
+    ...(trends?.points.map((p) => Math.max(p.createdCount, p.resolvedCount)) ?? [1]),
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -128,49 +210,13 @@ export default function DashboardPage() {
           <p className="text-sm text-slate-600">{roleSubtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
-          <div>
-            <label
-              htmlFor="dash-from"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              From
-            </label>
-            <Input
-              id="dash-from"
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-9 w-40"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="dash-to"
-              className="mb-1 block text-xs font-medium text-slate-600"
-            >
-              To
-            </label>
-            <Input
-              id="dash-to"
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 w-40"
-            />
-          </div>
-          {dateFrom || dateTo ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDateFrom('');
-                setDateTo('');
-              }}
-            >
-              Clear Dates
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/reports">
+            <Button variant="outline" size="sm">
+              <BarChart3 className="h-4 w-4" aria-hidden="true" />
+              <span>Reports &amp; Export</span>
             </Button>
-          ) : null}
+          </Link>
           <Link href="/work-orders?create=1">
             <Button size="sm">
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -180,7 +226,134 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      <Card className="p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <div>
+            <label
+              htmlFor="dash-from"
+              className="mb-1 block text-xs font-medium text-slate-600"
+            >
+              Start Date
+            </label>
+            <Input
+              id="dash-from"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="dash-to"
+              className="mb-1 block text-xs font-medium text-slate-600"
+            >
+              End Date
+            </label>
+            <Input
+              id="dash-to"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="dash-team"
+              className="mb-1 block text-xs font-medium text-slate-600"
+            >
+              Team
+            </label>
+            <Select
+              id="dash-team"
+              value={teamUuid}
+              onChange={(e) => setTeamUuid(e.target.value)}
+            >
+              <option value="">All Teams</option>
+              {(teamsQuery.data ?? []).map((t) => (
+                <option key={t.uuid} value={t.uuid}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {allowUserList ? (
+            <div>
+              <label
+                htmlFor="dash-tech"
+                className="mb-1 block text-xs font-medium text-slate-600"
+              >
+                Technician
+              </label>
+              <Select
+                id="dash-tech"
+                value={technicianUuid}
+                onChange={(e) => setTechnicianUuid(e.target.value)}
+              >
+                <option value="">All Technicians</option>
+                {(usersQuery.data ?? [])
+                  .filter((u) => u.isActive)
+                  .map((u) => (
+                    <option key={u.uuid} value={u.uuid}>
+                      {u.name}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+          ) : null}
+          <div>
+            <label
+              htmlFor="dash-priority"
+              className="mb-1 block text-xs font-medium text-slate-600"
+            >
+              Priority
+            </label>
+            <Select
+              id="dash-priority"
+              value={priority}
+              onChange={(e) =>
+                setPriority(e.target.value as WorkOrderPriority | '')
+              }
+            >
+              <option value="">All Priorities</option>
+              {Object.values(WorkOrderPriority).map((pr) => (
+                <option key={pr} value={pr}>
+                  {PRIORITY_LABELS[pr]}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label
+              htmlFor="dash-status"
+              className="mb-1 block text-xs font-medium text-slate-600"
+            >
+              Status
+            </label>
+            <Select
+              id="dash-status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as WorkOrderStatus | '')}
+            >
+              <option value="">All Statuses</option>
+              {Object.values(WorkOrderStatus).map((st) => (
+                <option key={st} value={st}>
+                  {STATUS_LABELS[st]}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        {hasFilters ? (
+          <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
+            <span>Timezone: Asia/Jakarta</span>
+            <Button variant="ghost" size="sm" onClick={resetFilters}>
+              Reset Filters
+            </Button>
+          </div>
+        ) : null}
+      </Card>
+
+      {summaryQuery.isLoading ? (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {Array.from({ length: 6 }).map((_, idx) => (
@@ -191,16 +364,18 @@ export default function DashboardPage() {
             <Skeleton className="h-64 w-full" />
             <Skeleton className="h-64 w-full" />
           </div>
-          <Skeleton className="h-72 w-full" />
         </div>
-      ) : isError ? (
+      ) : summaryQuery.isError ? (
         <ErrorState
-          message={getApiErrorMessage(error, 'Failed to load dashboard summary.')}
-          onRetry={() => void refetch()}
+          message={getApiErrorMessage(
+            summaryQuery.error,
+            'Failed to load dashboard summary.',
+          )}
+          onRetry={() => void summaryQuery.refetch()}
         />
       ) : summary ? (
         <>
-          <section aria-label="Key Performance Indicators">
+          <section aria-label="Key Performance Indicators" className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               {kpiCards.map((item) => {
                 const Icon = item.icon;
@@ -235,6 +410,53 @@ export default function DashboardPage() {
                 );
               })}
             </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600">
+                      Completion Rate
+                    </p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                      {summary.kpis.completionRate.rate !== null
+                        ? `${summary.kpis.completionRate.rate}%`
+                        : 'N/A'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {summary.kpis.completionRate.numerator} of{' '}
+                      {summary.kpis.completionRate.denominator} cohort tickets
+                      currently Resolved/Closed
+                    </p>
+                  </div>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800">
+                    <Gauge className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600">
+                      Average Resolution Time
+                    </p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                      {summary.kpis.averageResolutionTime.minutes !== null
+                        ? `${summary.kpis.averageResolutionTime.minutes} min`
+                        : 'N/A'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      IN_PROGRESS → RESOLVED (incl. ON_HOLD) ·{' '}
+                      {summary.kpis.averageResolutionTime.sampleCount} samples
+                    </p>
+                  </div>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-[#0F4C81]">
+                    <Timer className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Card>
+            </div>
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -254,103 +476,98 @@ export default function DashboardPage() {
                 />
               </div>
 
-              {summary.byStatus.length === 0 ? (
-                <p className="text-sm text-slate-600">No status data yet.</p>
-              ) : (
-                <div className="space-y-3">
-                  {summary.byStatus.map((row) => {
-                    const pct =
-                      summary.kpis.total > 0
-                        ? Math.round((row.count / summary.kpis.total) * 100)
-                        : 0;
-                    return (
-                      <Link
-                        key={row.key}
-                        href={`/work-orders?status=${row.key}`}
-                        className="block rounded-md p-1.5 transition-colors hover:bg-slate-50"
-                      >
-                        <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="font-medium text-slate-800">
-                            {STATUS_LABELS[row.key as WorkOrderStatus] ??
-                              row.key}
-                          </span>
-                          <span className="tabular-nums text-slate-600">
-                            {row.count} ({pct}%)
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-[#0F4C81]"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="space-y-3">
+                {summary.byStatus.map((row) => {
+                  const pct =
+                    summary.kpis.total > 0
+                      ? Math.round((row.count / summary.kpis.total) * 100)
+                      : 0;
+                  return (
+                    <Link
+                      key={row.key}
+                      href={`/work-orders?status=${row.key}`}
+                      className="block rounded-md p-1.5 transition-colors hover:bg-slate-50"
+                    >
+                      <div className="mb-1 flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-800">
+                          {STATUS_LABELS[row.key as WorkOrderStatus] ?? row.key}
+                        </span>
+                        <span className="tabular-nums text-slate-600">
+                          {row.count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-[#0F4C81]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
             </Card>
 
             <Card className="p-5">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    Priority &amp; Category Breakdown
+                    Created vs Resolved Trend
                   </h2>
                   <p className="text-xs text-slate-600">
-                    Urgency mix and top maintenance categories
+                    Interval: {trends?.interval ?? 'day'} (Asia/Jakarta)
                   </p>
                 </div>
+                <div className="flex items-center gap-3 text-xs text-slate-600">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-[#0F4C81]" />
+                    Created
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
+                    Resolved
+                  </span>
+                </div>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div className="space-y-2.5">
-                  <h3 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                    By Priority
-                  </h3>
-                  {summary.byPriority.map((item) => (
-                    <Link
-                      key={item.key}
-                      href={`/work-orders?priority=${item.key}`}
-                      className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-xs transition-colors hover:border-[#0F4C81]"
-                    >
-                      <span className="font-medium text-slate-800">
-                        {PRIORITY_LABELS[item.key as WorkOrderPriority] ??
-                          item.key}
-                      </span>
-                      <span className="font-semibold tabular-nums text-slate-900">
-                        {item.count}
-                      </span>
-                    </Link>
+              {trendsQuery.isLoading ? (
+                <Skeleton className="h-44 w-full" />
+              ) : !trends || trends.points.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-600">
+                  No trend records in selected period.
+                </p>
+              ) : (
+                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                  {trends.points.map((pt) => (
+                    <div key={pt.bucket} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between text-slate-700">
+                        <span className="font-mono">{pt.bucket}</span>
+                        <span className="tabular-nums">
+                          +{pt.createdCount} created / {pt.resolvedCount} resolved
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-[#0F4C81]"
+                            style={{
+                              width: `${Math.round((pt.createdCount / maxTrendValue) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-emerald-600"
+                            style={{
+                              width: `${Math.round((pt.resolvedCount / maxTrendValue) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
                   ))}
                 </div>
-
-                <div className="space-y-2.5">
-                  <h3 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                    By Category
-                  </h3>
-                  {summary.byCategory.length === 0 ? (
-                    <p className="text-xs text-slate-600">
-                      No category records in range.
-                    </p>
-                  ) : (
-                    summary.byCategory.slice(0, 5).map((cat) => (
-                      <Link
-                        key={cat.uuid}
-                        href={`/work-orders?categoryUuid=${cat.uuid}`}
-                        className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-xs transition-colors hover:border-[#0F4C81]"
-                      >
-                        <span className="truncate font-medium text-slate-800">
-                          {cat.name}
-                        </span>
-                        <span className="font-semibold tabular-nums text-slate-900">
-                          {cat.count}
-                        </span>
-                      </Link>
-                    ))
-                  )}
-                </div>
-              </div>
+              )}
             </Card>
           </div>
 
@@ -358,10 +575,140 @@ export default function DashboardPage() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Asset Condition Overview
+                  Active Backlog &amp; Aging Monitor
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Equipment readiness across registered facility assets
+                  Current snapshot excluding RESOLVED, CLOSED, and CANCELLED
+                </p>
+              </div>
+              {backlog ? (
+                <span className="text-xs font-medium text-slate-700 tabular-nums">
+                  {backlog.summary.totalActiveBacklog} active ·{' '}
+                  {backlog.summary.overdueCount} overdue
+                </span>
+              ) : null}
+            </div>
+
+            {backlogQuery.isLoading ? (
+              <Skeleton className="h-40 w-full" />
+            ) : backlog ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-5">
+                  {backlog.summary.byAgingBucket.map((bucket) => (
+                    <div
+                      key={bucket.bucket}
+                      className="rounded-md border border-slate-200 bg-slate-50 p-3 text-center"
+                    >
+                      <p className="text-xs font-medium text-slate-600">
+                        {bucket.label}
+                      </p>
+                      <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">
+                        {bucket.count}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {backlog.items.data.length === 0 ? (
+                  <EmptyState
+                    title="No active backlog"
+                    description="All work orders in scope are resolved, closed, or cancelled."
+                  />
+                ) : (
+                  <div
+                    role="region"
+                    aria-label="Backlog monitoring table"
+                    tabIndex={0}
+                    className="overflow-x-auto"
+                  >
+                    <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                      <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+                        <tr className="border-b border-slate-200">
+                          <th scope="col" className="px-3 py-2.5">
+                            Ticket
+                          </th>
+                          <th scope="col" className="px-3 py-2.5">
+                            Subject
+                          </th>
+                          <th scope="col" className="px-3 py-2.5">
+                            Status
+                          </th>
+                          <th scope="col" className="px-3 py-2.5">
+                            Priority
+                          </th>
+                          <th scope="col" className="px-3 py-2.5">
+                            Assignee
+                          </th>
+                          <th scope="col" className="px-3 py-2.5">
+                            Age
+                          </th>
+                          <th scope="col" className="px-3 py-2.5">
+                            Due Date
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {backlog.items.data.map((row) => (
+                          <tr key={row.uuid} className="hover:bg-slate-50/80">
+                            <td className="px-3 py-2.5 font-mono text-xs font-semibold text-[#0F4C81]">
+                              <Link
+                                href={`/work-orders/${row.uuid}`}
+                                className="hover:underline"
+                              >
+                                {row.workOrderNumber}
+                              </Link>
+                            </td>
+                            <td className="px-3 py-2.5 font-medium text-slate-900">
+                              <Link
+                                href={`/work-orders/${row.uuid}`}
+                                className="hover:text-[#0F4C81]"
+                              >
+                                {row.subject}
+                              </Link>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <WorkOrderStatusBadge
+                                status={row.status}
+                                isOverdue={row.isOverdue}
+                              />
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <WorkOrderPriorityBadge priority={row.priority} />
+                            </td>
+                            <td className="px-3 py-2.5 text-xs text-slate-700">
+                              {row.assigneeName ?? 'Unassigned'}
+                            </td>
+                            <td className="px-3 py-2.5 text-xs tabular-nums text-slate-700">
+                              {row.ageDays}d ({row.agingBucket})
+                            </td>
+                            <td className="px-3 py-2.5 text-xs tabular-nums text-slate-600">
+                              {formatDateTime(row.dueDate)}
+                              {row.overdueHours !== null ? (
+                                <span className="ml-1 font-semibold text-red-700">
+                                  (+{row.overdueHours}h)
+                                </span>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </Card>
+
+          <Card className="p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Asset Condition &amp; Top Maintenance Assets
+                </h2>
+                <p className="text-xs text-slate-600">
+                  {assetAnalytics
+                    ? `${assetAnalytics.totalAssets} total registered assets (including assets without work orders)`
+                    : 'Equipment readiness across registered facility assets'}
                 </p>
               </div>
               <Link
@@ -372,7 +719,7 @@ export default function DashboardPage() {
               </Link>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {summary.assetConditions.map((item) => (
+              {(assetAnalytics?.byCondition ?? summary.assetConditions).map((item) => (
                 <Link
                   key={item.key}
                   href={`/assets?condition=${item.key}`}
@@ -392,110 +739,64 @@ export default function DashboardPage() {
                 </Link>
               ))}
             </div>
-          </Card>
 
-          <Card className="overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Recent Work Orders
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Latest operational tickets visible to your role
-                </p>
-              </div>
-              <Link
-                href="/work-orders"
-                className="text-xs font-medium text-[#0F4C81] hover:underline"
-              >
-                Open Full Board →
-              </Link>
-            </div>
-
-            {summary.recentWorkOrders.length === 0 ? (
-              <div className="p-5">
-                <EmptyState
-                  title="No work orders found"
-                  description="No maintenance work orders match the selected date range."
-                />
-              </div>
-            ) : (
-              <div
-                role="region"
-                aria-label="Recent work orders table"
-                tabIndex={0}
-                className="overflow-x-auto"
-              >
-                <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+            {assetAnalytics && assetAnalytics.topAssets.length > 0 ? (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 uppercase">
                     <tr className="border-b border-slate-200">
-                      <th scope="col" className="px-4 py-3">
-                        Ticket
+                      <th scope="col" className="px-3 py-2">
+                        Asset
                       </th>
-                      <th scope="col" className="px-4 py-3">
-                        Subject
+                      <th scope="col" className="px-3 py-2">
+                        Location
                       </th>
-                      <th scope="col" className="px-4 py-3">
-                        Status
+                      <th scope="col" className="px-3 py-2">
+                        Condition
                       </th>
-                      <th scope="col" className="px-4 py-3">
-                        Priority
+                      <th scope="col" className="px-3 py-2 text-right">
+                        Total WOs
                       </th>
-                      <th scope="col" className="px-4 py-3">
-                        Assignee
+                      <th scope="col" className="px-3 py-2 text-right">
+                        Active
                       </th>
-                      <th scope="col" className="px-4 py-3">
-                        Created
+                      <th scope="col" className="px-3 py-2 text-right">
+                        Overdue
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
-                    {summary.recentWorkOrders.map((wo) => (
-                      <tr
-                        key={wo.uuid}
-                        className="transition-colors hover:bg-slate-50/80"
-                      >
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-[#0F4C81]">
+                    {assetAnalytics.topAssets.slice(0, 5).map((asset) => (
+                      <tr key={asset.uuid} className="hover:bg-slate-50/80">
+                        <td className="px-3 py-2 font-medium text-slate-900">
                           <Link
-                            href={`/work-orders/${wo.uuid}`}
-                            className="hover:underline"
+                            href={`/assets/${asset.uuid}`}
+                            className="text-[#0F4C81] hover:underline"
                           >
-                            {wo.workOrderNumber}
+                            {asset.assetCode} · {asset.name}
                           </Link>
                         </td>
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/work-orders/${wo.uuid}`}
-                            className="font-medium text-slate-900 hover:text-[#0F4C81]"
-                          >
-                            {wo.subject}
-                          </Link>
-                          <p className="text-xs text-slate-600">
-                            {wo.category.name}
-                            {wo.asset ? ` · ${wo.asset.assetCode}` : ''}
-                          </p>
+                        <td className="px-3 py-2 text-slate-600">
+                          {asset.location}
                         </td>
-                        <td className="px-4 py-3">
-                          <WorkOrderStatusBadge
-                            status={wo.status}
-                            isOverdue={wo.isOverdue}
-                          />
+                        <td className="px-3 py-2">
+                          <AssetConditionBadge condition={asset.condition} />
                         </td>
-                        <td className="px-4 py-3">
-                          <WorkOrderPriorityBadge priority={wo.priority} />
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                          {asset.workOrderCount}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-700">
-                          {wo.assignee ? wo.assignee.name : 'Unassigned'}
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {asset.activeWorkOrderCount}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 tabular-nums">
-                          {formatDateTime(wo.createdAt)}
+                        <td className="px-3 py-2 text-right tabular-nums text-red-700">
+                          {asset.overdueWorkOrderCount}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
+            ) : null}
           </Card>
         </>
       ) : null}
