@@ -151,7 +151,7 @@ export default function ReportsPage() {
               role="tab"
               aria-selected={tab === 'work-orders'}
               onClick={() => setTab('work-orders')}
-              className={`h-8 rounded-sm px-3 text-xs font-medium cursor-pointer ${
+              className={`min-h-10 sm:min-h-0 sm:h-8 rounded-sm px-3 text-xs font-medium cursor-pointer ${
                 tab === 'work-orders'
                   ? 'bg-[#0F4C81] text-white'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -164,7 +164,7 @@ export default function ReportsPage() {
               role="tab"
               aria-selected={tab === 'performance'}
               onClick={() => setTab('performance')}
-              className={`h-8 rounded-sm px-3 text-xs font-medium cursor-pointer ${
+              className={`min-h-10 sm:min-h-0 sm:h-8 rounded-sm px-3 text-xs font-medium cursor-pointer ${
                 tab === 'performance'
                   ? 'bg-[#0F4C81] text-white'
                   : 'text-slate-700 hover:bg-slate-100'
@@ -490,7 +490,12 @@ function PerformanceTableCard({
           />
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          role="region"
+          aria-label={title}
+          tabIndex={0}
+          className="overflow-x-auto"
+        >
           <table className="w-full min-w-[460px] border-collapse text-left text-xs">
             <thead className="bg-slate-50 font-semibold text-slate-600 uppercase">
               <tr className="border-b border-slate-200">

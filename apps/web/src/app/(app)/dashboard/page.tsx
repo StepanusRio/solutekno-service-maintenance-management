@@ -741,7 +741,12 @@ export default function DashboardPage() {
             </div>
 
             {assetAnalytics && assetAnalytics.topAssets.length > 0 ? (
-              <div className="mt-4 overflow-x-auto">
+              <div
+                role="region"
+                aria-label="Top maintenance assets table"
+                tabIndex={0}
+                className="mt-4 overflow-x-auto"
+              >
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600 uppercase">
                     <tr className="border-b border-slate-200">
