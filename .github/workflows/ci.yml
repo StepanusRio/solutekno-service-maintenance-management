@@ -15,6 +15,31 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ssm_user
+          POSTGRES_PASSWORD: ssm_password
+          POSTGRES_DB: ssm_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_USER: ssm_user
+      DATABASE_PASSWORD: ssm_password
+      DATABASE_NAME: ssm_db
+      DATABASE_SSL: "false"
+      JWT_SECRET: ci-test-jwt-secret-key-min-32-chars-1234
+      JWT_REFRESH_SECRET: ci-test-jwt-refresh-secret-min-32-chars-5678
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -56,3 +81,11 @@ jobs:
 
       - name: Run unit tests
         run: pnpm test
+
+      - name: Run database migrations and seed
+        run: |
+          pnpm --filter @ssm/api migration:run
+          pnpm --filter @ssm/api seed
+
+      - name: Run API integration, E2E, and security suites
+        run: pnpm --filter @ssm/api test:e2e
