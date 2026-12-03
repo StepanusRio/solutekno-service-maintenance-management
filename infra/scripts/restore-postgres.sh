@@ -2,10 +2,11 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <backup-file.dump.enc> [target-db-name]" >&2
+  echo "Usage: $0 <backup-file.dump.gcm> [target-db-name]" >&2
   exit 1
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_FILE="$1"
 TARGET_DB="${2:-ssm_restore_verify}"
 COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-ssm-solutekno-service-maintenance-management}"
@@ -37,16 +38,21 @@ if [[ -f "$CHECKSUM_FILE" ]]; then
   fi
 fi
 
+TMP_DUMP="$(mktemp /tmp/ssm-restore-XXXXXX.dump)"
+trap 'rm -f "$TMP_DUMP"' EXIT
+
+echo "[restore] Decrypting and verifying GCM auth tag..."
+node "${SCRIPT_DIR}/crypto-gcm.mjs" decrypt "$BACKUP_FILE" "$TMP_DUMP"
+
 echo "[restore] Recreating isolated database ${TARGET_DB}..."
 docker compose -p "$COMPOSE_PROJECT_NAME" exec -T postgres \
   psql -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS \"${TARGET_DB}\";"
 docker compose -p "$COMPOSE_PROJECT_NAME" exec -T postgres \
   psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE \"${TARGET_DB}\";"
 
-echo "[restore] Decrypting and restoring ${BACKUP_FILE} -> ${TARGET_DB}..."
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in "$BACKUP_FILE" -pass env:BACKUP_ENCRYPTION_KEY \
-  | docker compose -p "$COMPOSE_PROJECT_NAME" exec -T postgres \
-      pg_restore -U "$POSTGRES_USER" -d "$TARGET_DB" --no-owner --no-privileges
+echo "[restore] Restoring ${BACKUP_FILE} -> ${TARGET_DB}..."
+docker compose -p "$COMPOSE_PROJECT_NAME" exec -T postgres \
+  pg_restore -U "$POSTGRES_USER" -d "$TARGET_DB" --no-owner --no-privileges < "$TMP_DUMP"
 
 echo "[restore] Verifying restored row counts in ${TARGET_DB}..."
 docker compose -p "$COMPOSE_PROJECT_NAME" exec -T postgres \

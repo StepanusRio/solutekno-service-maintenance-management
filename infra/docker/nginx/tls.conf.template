@@ -24,7 +24,8 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 10m;
 
-    add_header Strict-Transport-Security "max-age=31536000" always;
+    # Enable HSTS only after HTTPS and renewal are validated (set NGINX_HSTS_HEADER="max-age=31536000").
+    add_header Strict-Transport-Security "${NGINX_HSTS_HEADER}" always;
 
     location = /healthz {
         access_log off;
