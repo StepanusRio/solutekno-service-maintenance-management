@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { notFound, useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import type {
@@ -10,7 +10,12 @@ import type {
   AssetWorkOrderSummary,
   PaginatedResponse,
 } from '@ssm/shared-types';
-import { apiClient, getApiErrorMessage } from '@/lib/api-client';
+import { apiClient, getApiErrorMessage, getApiErrorStatus } from '@/lib/api-client';
+import {
+  isSupportedErrorCode,
+  isValidUuid,
+} from '@/components/errors/error-codes';
+import { StatusFallbackView } from '@/components/errors/status-fallback-view';
 import { formatDateTime } from '@/lib/format';
 import {
   Card,
@@ -27,6 +32,7 @@ import {
 function AssetDetailContent() {
   const params = useParams<{ id: string }>();
   const uuid = params.id;
+  const validUuid = isValidUuid(uuid);
 
   const assetQuery = useQuery<AssetSummary>({
     queryKey: ['asset', uuid],
@@ -34,7 +40,7 @@ function AssetDetailContent() {
       const { data } = await apiClient.get<AssetSummary>(`/assets/${uuid}`);
       return data;
     },
-    enabled: Boolean(uuid),
+    enabled: validUuid,
   });
 
   const historyQuery = useQuery<PaginatedResponse<AssetWorkOrderSummary>>({
@@ -45,8 +51,12 @@ function AssetDetailContent() {
       >(`/assets/${uuid}/work-orders`, { params: { limit: 50 } });
       return data;
     },
-    enabled: Boolean(uuid),
+    enabled: validUuid,
   });
+
+  if (!validUuid) {
+    notFound();
+  }
 
   if (assetQuery.isLoading) {
     return (
@@ -59,6 +69,19 @@ function AssetDetailContent() {
   }
 
   if (assetQuery.isError || !assetQuery.data) {
+    const statusCode = getApiErrorStatus(assetQuery.error);
+    if (statusCode === 404 || statusCode === 400 || !assetQuery.isError) {
+      notFound();
+    }
+    if (statusCode && isSupportedErrorCode(statusCode)) {
+      return (
+        <StatusFallbackView
+          code={statusCode}
+          onRetry={() => void assetQuery.refetch()}
+        />
+      );
+    }
+
     return (
       <div className="space-y-4">
         <Link
@@ -69,6 +92,7 @@ function AssetDetailContent() {
           <span>Back to Assets</span>
         </Link>
         <ErrorState
+          statusCode={statusCode}
           message={getApiErrorMessage(
             assetQuery.error,
             'Failed to load asset details.',

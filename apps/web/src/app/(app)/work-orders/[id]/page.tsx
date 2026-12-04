@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { notFound, useParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -20,7 +20,7 @@ import {
   type WorkOrderSummary,
 } from '@ssm/shared-types';
 import { useCurrentUser } from '@/features/auth/use-auth';
-import { getApiErrorMessage } from '@/lib/api-client';
+import { getApiErrorMessage, getApiErrorStatus } from '@/lib/api-client';
 import {
   ACTIVITY_LABELS,
   PRIORITY_LABELS,
@@ -48,6 +48,11 @@ import {
   WorkOrderPriorityBadge,
   WorkOrderStatusBadge,
 } from '@/components/ui/status-badges';
+import {
+  isSupportedErrorCode,
+  isValidUuid,
+} from '@/components/errors/error-codes';
+import { StatusFallbackView } from '@/components/errors/status-fallback-view';
 import { useToast } from '@/components/providers';
 import {
   useAddWorkOrderNoteMutation,
@@ -121,11 +126,14 @@ function toLocalDatetimeInput(iso?: string | null): string {
 function WorkOrderDetailContent() {
   const params = useParams<{ id: string }>();
   const uuid = params.id;
+  const validUuid = isValidUuid(uuid);
   const { data: user } = useCurrentUser();
   const { notifySuccess, notifyError } = useToast();
 
-  const detailQuery = useWorkOrderDetailQuery(uuid);
-  const activitiesQuery = useWorkOrderActivitiesQuery(uuid);
+  const detailQuery = useWorkOrderDetailQuery(validUuid ? uuid : '');
+  const activitiesQuery = useWorkOrderActivitiesQuery(
+    validUuid ? uuid : '',
+  );
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [transitionTarget, setTransitionTarget] =
@@ -153,6 +161,10 @@ function WorkOrderDetailContent() {
     }
   };
 
+  if (!validUuid) {
+    notFound();
+  }
+
   if (detailQuery.isLoading) {
     return (
       <div className="space-y-6">
@@ -164,6 +176,19 @@ function WorkOrderDetailContent() {
   }
 
   if (detailQuery.isError || !wo) {
+    const statusCode = getApiErrorStatus(detailQuery.error);
+    if (statusCode === 404 || statusCode === 400 || !detailQuery.isError) {
+      notFound();
+    }
+    if (statusCode && isSupportedErrorCode(statusCode)) {
+      return (
+        <StatusFallbackView
+          code={statusCode}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      );
+    }
+
     return (
       <div className="space-y-4">
         <Link
@@ -174,6 +199,7 @@ function WorkOrderDetailContent() {
           <span>Back to Work Orders</span>
         </Link>
         <ErrorState
+          statusCode={statusCode}
           message={getApiErrorMessage(
             detailQuery.error,
             'Work order not found or inaccessible.',
