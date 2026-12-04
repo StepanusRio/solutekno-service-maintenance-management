@@ -1,4 +1,5 @@
 import * as React from 'react';
+import Link from 'next/link';
 import { AlertTriangle, Inbox, ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -135,15 +136,29 @@ export function EmptyState({
   );
 }
 
+const STATUS_ERROR_TITLES: Record<number, string> = {
+  401: 'Session Expired (401)',
+  403: 'Access Denied (403)',
+  404: 'Resource Not Found (404)',
+  429: 'Too Many Requests (429)',
+  500: 'Server Error (500)',
+  502: 'Service Unavailable (502)',
+};
+
 export function ErrorState({
-  title = 'Failed to load data',
+  title,
   message,
+  statusCode,
   onRetry,
 }: {
   title?: string;
   message: string;
+  statusCode?: number;
   onRetry?: () => void;
 }) {
+  const resolvedTitle =
+    title ?? (statusCode ? STATUS_ERROR_TITLES[statusCode] : undefined) ?? 'Failed to load data';
+
   return (
     <Card
       role="alert"
@@ -152,15 +167,31 @@ export function ErrorState({
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
         <div className="space-y-1">
-          <h3 className="text-sm font-semibold text-red-950">{title}</h3>
+          <h3 className="text-sm font-semibold text-red-950">{resolvedTitle}</h3>
           <p className="text-sm text-red-800">{message}</p>
         </div>
       </div>
-      {onRetry ? (
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          Retry
-        </Button>
-      ) : null}
+      <div className="flex shrink-0 items-center gap-2">
+        {statusCode === 401 ? (
+          <Link href="/login">
+            <Button variant="primary" size="sm">
+              Sign In
+            </Button>
+          </Link>
+        ) : null}
+        {statusCode === 403 || statusCode === 404 ? (
+          <Link href="/dashboard">
+            <Button variant="outline" size="sm">
+              Back to Dashboard
+            </Button>
+          </Link>
+        ) : null}
+        {onRetry ? (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null}
+      </div>
     </Card>
   );
 }
@@ -179,6 +210,11 @@ export function ForbiddenState({
         <h3 className="text-sm font-semibold text-slate-900">Access Restricted</h3>
         <p className="max-w-md text-sm text-slate-700">{message}</p>
       </div>
+      <Link href="/dashboard" className="pt-1">
+        <Button variant="outline" size="sm">
+          Back to Dashboard
+        </Button>
+      </Link>
     </Card>
   );
 }
