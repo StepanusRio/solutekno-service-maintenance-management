@@ -31,7 +31,7 @@ export class CreateUserDto {
   @MaxLength(255)
   email!: string;
 
-  @ApiProperty({ example: 'DemoPassword123!', minLength: 8 })
+  @ApiProperty({ example: 'YourStrongPassword123!', minLength: 8 })
   @IsString()
   @MinLength(8)
   @MaxLength(128)

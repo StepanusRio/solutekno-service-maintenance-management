@@ -14,8 +14,6 @@ import { WorkOrderActivity } from "../../modules/work-orders/entities/work-order
 import { WorkOrder } from "../../modules/work-orders/entities/work-order.entity";
 import AppDataSource from "../data-source";
 
-const DEMO_PASSWORD = "DemoPassword123!";
-
 async function seed() {
   if (
     process.env.NODE_ENV === "production" &&
@@ -23,6 +21,13 @@ async function seed() {
   ) {
     throw new Error(
       "Demo seed is disabled in production. Set ALLOW_DEMO_SEED=true to override explicitly.",
+    );
+  }
+
+  const seedPassword = process.env.SEED_USER_PASSWORD?.trim();
+  if (!seedPassword) {
+    throw new Error(
+      "Missing required environment variable: SEED_USER_PASSWORD",
     );
   }
 
@@ -62,8 +67,8 @@ async function seed() {
         teamsByName.set(item.name, team);
       }
 
-      // 2. Demo Users (PT Prima Teknik — Fictional Demo Organization)
-      const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+      // 2. Seed Users (PT Prima Teknik)
+      const passwordHash = await bcrypt.hash(seedPassword, 10);
       const userSeeds = [
         {
           name: "Budi Santoso (Admin)",

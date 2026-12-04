@@ -10,7 +10,7 @@ export class LoginDto {
   @IsEmail()
   email!: string;
 
-  @ApiProperty({ example: 'DemoPassword123!' })
+  @ApiProperty({ example: 'YourStrongPassword123!' })
   @IsString()
   @MinLength(1)
   password!: string;

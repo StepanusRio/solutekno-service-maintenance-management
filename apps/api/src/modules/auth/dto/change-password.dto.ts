@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class ChangePasswordDto {
-  @ApiProperty({ example: 'DemoPassword123!' })
+  @ApiProperty({ example: 'YourCurrentPassword123!' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(128)
