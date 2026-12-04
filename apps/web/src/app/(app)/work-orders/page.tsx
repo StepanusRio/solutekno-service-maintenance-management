@@ -55,6 +55,7 @@ const KANBAN_STATUSES: WorkOrderStatus[] = [
 function WorkOrdersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const searchParamsKey = searchParams.toString();
 
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [page, setPage] = useState(1);
@@ -181,6 +182,9 @@ function WorkOrdersContent() {
     setCategoryUuid('');
     setOverdue(false);
     setPage(1);
+    if (searchParamsKey) {
+      router.replace('/work-orders');
+    }
   };
 
   const hasFilters = Boolean(
@@ -494,6 +498,11 @@ function WorkOrdersContent() {
   );
 }
 
+function WorkOrdersRouteSync() {
+  const searchParams = useSearchParams();
+  return <WorkOrdersContent key={searchParams.toString()} />;
+}
+
 export default function WorkOrdersPage() {
   return (
     <Suspense
@@ -505,7 +514,7 @@ export default function WorkOrdersPage() {
         </div>
       }
     >
-      <WorkOrdersContent />
+      <WorkOrdersRouteSync />
     </Suspense>
   );
 }

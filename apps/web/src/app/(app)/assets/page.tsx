@@ -500,10 +500,15 @@ function AssetFormModal({
   );
 }
 
+function AssetsRouteSync() {
+  const searchParams = useSearchParams();
+  return <AssetsContent key={searchParams.toString()} />;
+}
+
 export default function AssetsPage() {
   return (
     <Suspense fallback={<Skeleton className="h-72 w-full" />}>
-      <AssetsContent />
+      <AssetsRouteSync />
     </Suspense>
   );
 }

@@ -226,8 +226,14 @@ export function DistributionDonutChart({
               paddingAngle={2}
               stroke="#FFFFFF"
               strokeWidth={2}
-              onClick={(_data, index) => {
-                const target = nonZeroItems[index]?.href;
+              onClick={(data, index) => {
+                const payload = data as
+                  | { payload?: ChartDatum; href?: string }
+                  | undefined;
+                const target =
+                  payload?.payload?.href ??
+                  payload?.href ??
+                  nonZeroItems[index]?.href;
                 if (target) {
                   router.push(target);
                 }
@@ -345,8 +351,12 @@ export function HorizontalBarChart({
             name="Work Orders"
             radius={[0, 4, 4, 0]}
             barSize={20}
-            onClick={(_data, index) => {
-              const target = items[index]?.href;
+            onClick={(data, index) => {
+              const payload = data as
+                | { payload?: ChartDatum; href?: string }
+                | undefined;
+              const target =
+                payload?.payload?.href ?? payload?.href ?? items[index]?.href;
               if (target) {
                 router.push(target);
               }
