@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { UserRole } from '@ssm/shared-types';
@@ -13,6 +13,7 @@ describe('AuthService', () => {
     createQueryBuilder: jest.Mock;
     findOne: jest.Mock;
     increment: jest.Mock;
+    update: jest.Mock;
   };
   let mockJwtService: {
     signAsync: jest.Mock;
@@ -27,6 +28,7 @@ describe('AuthService', () => {
       createQueryBuilder: jest.fn(),
       findOne: jest.fn(),
       increment: jest.fn().mockResolvedValue({ affected: 1 }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     mockJwtService = {
       signAsync: jest
@@ -130,5 +132,91 @@ describe('AuthService', () => {
       'tokenVersion',
       1,
     );
+  });
+
+  it('changes password, hashes new password, increments tokenVersion, and issues fresh tokens', async () => {
+    const oldHash = await bcrypt.hash('OldPassword123!', 10);
+    const qb = {
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({
+        id: '1',
+        uuid: 'u-1',
+        name: 'Admin',
+        email: 'admin@primateknik.demo',
+        role: UserRole.ADMIN,
+        teamId: null,
+        isActive: true,
+        tokenVersion: 3,
+        passwordHash: oldHash,
+      }),
+    };
+    mockUserRepo.createQueryBuilder.mockReturnValue(qb);
+    mockUserRepo.update.mockResolvedValue({ affected: 1 });
+
+    const session = await authService.changePassword('1', {
+      currentPassword: 'OldPassword123!',
+      newPassword: 'NewPassword456!',
+    });
+
+    expect(mockUserRepo.update).toHaveBeenCalledWith(
+      { id: '1' },
+      expect.objectContaining({
+        tokenVersion: 4,
+        passwordHash: expect.any(String),
+      }),
+    );
+    const updatePayload = mockUserRepo.update.mock.calls[0]?.[1] as {
+      passwordHash: string;
+    };
+    expect(
+      await bcrypt.compare('NewPassword456!', updatePayload.passwordHash),
+    ).toBe(true);
+    expect(session.accessToken).toBeDefined();
+    expect(session.refreshToken).toBeDefined();
+  });
+
+  it('rejects changePassword when current password is incorrect', async () => {
+    const oldHash = await bcrypt.hash('OldPassword123!', 10);
+    const qb = {
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({
+        id: '1',
+        isActive: true,
+        tokenVersion: 1,
+        passwordHash: oldHash,
+      }),
+    };
+    mockUserRepo.createQueryBuilder.mockReturnValue(qb);
+
+    await expect(
+      authService.changePassword('1', {
+        currentPassword: 'WrongPassword!',
+        newPassword: 'NewPassword456!',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects changePassword when new password matches current password', async () => {
+    const oldHash = await bcrypt.hash('SamePassword123!', 10);
+    const qb = {
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({
+        id: '1',
+        isActive: true,
+        tokenVersion: 1,
+        passwordHash: oldHash,
+      }),
+    };
+    mockUserRepo.createQueryBuilder.mockReturnValue(qb);
+
+    await expect(
+      authService.changePassword('1', {
+        currentPassword: 'SamePassword123!',
+        newPassword: 'SamePassword123!',
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 });

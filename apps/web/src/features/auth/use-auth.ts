@@ -11,6 +11,11 @@ export interface LoginPayload {
   password: string;
 }
 
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export function useCurrentUser() {
   return useQuery<AuthUser | null>({
     queryKey: AUTH_ME_QUERY_KEY,
@@ -45,6 +50,18 @@ export function useLoginMutation() {
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, data.user);
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['work-orders'] });
+    },
+  });
+}
+
+export function useChangePasswordMutation() {
+  return useMutation({
+    mutationFn: async (payload: ChangePasswordPayload) => {
+      const { data } = await apiClient.post<{ message: string }>(
+        '/auth/change-password',
+        payload,
+      );
+      return data;
     },
   });
 }

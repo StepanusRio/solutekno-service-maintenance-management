@@ -24,6 +24,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { AuthEnvSettings } from '../../config/env.config';
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from './auth.constants';
 import { AuthService } from './auth.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 
 @ApiTags('auth')
@@ -88,6 +89,29 @@ export class AuthController {
     await this.authService.logout(user.id);
     this.clearAuthCookies(res);
     return { message: 'Logged out successfully' };
+  }
+
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiBearerAuth()
+  @ApiCookieAuth(ACCESS_TOKEN_COOKIE)
+  @ApiOperation({
+    summary: 'Change authenticated user password and rotate session tokens',
+  })
+  @ApiResponse({ status: 200, description: 'Password updated successfully' })
+  @ApiResponse({
+    status: 400,
+    description: 'Current password is incorrect or new password invalid',
+  })
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ message: string }> {
+    const session = await this.authService.changePassword(user.id, dto);
+    this.setAuthCookies(res, session.accessToken, session.refreshToken);
+    return { message: 'Password updated successfully' };
   }
 
   @Get('me')

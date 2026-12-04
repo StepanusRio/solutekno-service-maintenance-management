@@ -9,6 +9,7 @@ import {
   Building2,
   ClipboardList,
   FolderKanban,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -269,12 +270,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-3">
             {user ? (
               <>
-                <div className="hidden text-right sm:block">
-                  <p className="text-sm font-medium text-slate-900">
-                    {user.name}
-                  </p>
-                  <p className="text-xs text-slate-600">{user.email}</p>
-                </div>
+                <Link
+                  href="/profile"
+                  aria-label="My Profile & Password"
+                  className="flex items-center gap-2 rounded-md px-2 py-1 text-right transition-colors hover:bg-slate-100"
+                >
+                  <KeyRound
+                    className="h-4 w-4 text-slate-500 sm:hidden"
+                    aria-hidden="true"
+                  />
+                  <div className="hidden sm:block">
+                    <p className="text-sm font-medium text-slate-900">
+                      {user.name}
+                    </p>
+                    <p className="text-xs text-slate-600">{user.email}</p>
+                  </div>
+                </Link>
                 <RoleBadge role={user.role} />
                 <Button
                   variant="outline"
