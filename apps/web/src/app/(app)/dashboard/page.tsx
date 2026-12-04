@@ -54,6 +54,43 @@ import {
   WorkOrderPriorityBadge,
   WorkOrderStatusBadge,
 } from '@/components/ui/status-badges';
+import {
+  AgingBucketBarChart,
+  DistributionDonutChart,
+  HorizontalBarChart,
+  TrendAreaChart,
+} from '@/components/charts/operational-charts';
+
+const STATUS_CHART_COLORS: Record<string, string> = {
+  OPEN: '#0F4C81',
+  IN_PROGRESS: '#D97706',
+  ON_HOLD: '#4F46E5',
+  RESOLVED: '#059669',
+  CLOSED: '#64748B',
+  CANCELLED: '#94A3B8',
+};
+
+const PRIORITY_CHART_COLORS: Record<string, string> = {
+  LOW: '#64748B',
+  MEDIUM: '#0F4C81',
+  HIGH: '#D97706',
+  CRITICAL: '#DC2626',
+};
+
+const CONDITION_CHART_COLORS: Record<string, string> = {
+  GOOD: '#059669',
+  FAIR: '#0F4C81',
+  NEEDS_MAINTENANCE: '#D97706',
+  OUT_OF_SERVICE: '#DC2626',
+};
+
+const AGING_CHART_COLORS: Record<string, string> = {
+  '0-1d': '#059669',
+  '2-3d': '#0F4C81',
+  '4-7d': '#D97706',
+  '8-14d': '#EA580C',
+  '>14d': '#DC2626',
+};
 
 export default function DashboardPage() {
   const { data: user } = useCurrentUser();
@@ -194,11 +231,6 @@ export default function DashboardPage() {
         },
       ]
     : [];
-
-  const maxTrendValue = Math.max(
-    1,
-    ...(trends?.points.map((p) => Math.max(p.createdCount, p.resolvedCount)) ?? [1]),
-  );
 
   return (
     <div className="space-y-6">
@@ -521,36 +553,18 @@ export default function DashboardPage() {
                 />
               </div>
 
-              <div className="space-y-3">
-                {summary.byStatus.map((row) => {
-                  const pct =
-                    summary.kpis.total > 0
-                      ? Math.round((row.count / summary.kpis.total) * 100)
-                      : 0;
-                  return (
-                    <Link
-                      key={row.key}
-                      href={`/work-orders?status=${row.key}`}
-                      className="block rounded-md p-1.5 transition-colors hover:bg-slate-50"
-                    >
-                      <div className="mb-1 flex items-center justify-between text-xs">
-                        <span className="font-medium text-slate-800">
-                          {STATUS_LABELS[row.key as WorkOrderStatus] ?? row.key}
-                        </span>
-                        <span className="tabular-nums text-slate-600">
-                          {row.count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-[#0F4C81]"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
+              <DistributionDonutChart
+                items={summary.byStatus.map((row) => ({
+                  key: row.key,
+                  label: STATUS_LABELS[row.key as WorkOrderStatus] ?? row.key,
+                  value: row.count,
+                  color: STATUS_CHART_COLORS[row.key],
+                  href: `/work-orders?status=${row.key}`,
+                }))}
+                total={summary.kpis.total}
+                centerLabel="Total"
+                ariaLabel="Work orders distribution by status donut chart"
+              />
             </Card>
 
             <Card className="p-5">
@@ -576,43 +590,56 @@ export default function DashboardPage() {
               </div>
 
               {trendsQuery.isLoading ? (
-                <Skeleton className="h-44 w-full" />
-              ) : !trends || trends.points.length === 0 ? (
-                <p className="py-10 text-center text-sm text-slate-600">
-                  No trend records in selected period.
-                </p>
+                <Skeleton className="h-64 w-full" />
               ) : (
-                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                  {trends.points.map((pt) => (
-                    <div key={pt.bucket} className="space-y-1 text-xs">
-                      <div className="flex items-center justify-between text-slate-700">
-                        <span className="font-mono">{pt.bucket}</span>
-                        <span className="tabular-nums">
-                          +{pt.createdCount} created / {pt.resolvedCount} resolved
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-[#0F4C81]"
-                            style={{
-                              width: `${Math.round((pt.createdCount / maxTrendValue) * 100)}%`,
-                            }}
-                          />
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-emerald-600"
-                            style={{
-                              width: `${Math.round((pt.resolvedCount / maxTrendValue) * 100)}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <TrendAreaChart points={trends?.points ?? []} />
               )}
+            </Card>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="p-5">
+              <div className="mb-4">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Work Orders by Priority
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Click any bar to filter matching work orders
+                </p>
+              </div>
+              <HorizontalBarChart
+                items={summary.byPriority.map((row) => ({
+                  key: row.key,
+                  label: PRIORITY_LABELS[row.key as WorkOrderPriority] ?? row.key,
+                  value: row.count,
+                  color: PRIORITY_CHART_COLORS[row.key],
+                  href: `/work-orders?priority=${row.key}`,
+                }))}
+                ariaLabel="Work orders by priority horizontal bar chart"
+                heightClass="h-48"
+              />
+            </Card>
+
+            <Card className="p-5">
+              <div className="mb-4">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Top Maintenance Categories
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Highest-volume categories in current cohort
+                </p>
+              </div>
+              <HorizontalBarChart
+                items={summary.byCategory.slice(0, 6).map((row) => ({
+                  key: row.uuid,
+                  label: row.name,
+                  value: row.count,
+                  color: '#0F4C81',
+                  href: `/work-orders?categoryUuid=${row.uuid}`,
+                }))}
+                ariaLabel="Top maintenance categories horizontal bar chart"
+                heightClass="h-48"
+              />
             </Card>
           </div>
 
@@ -638,6 +665,14 @@ export default function DashboardPage() {
               <Skeleton className="h-40 w-full" />
             ) : backlog ? (
               <div className="space-y-4">
+                <AgingBucketBarChart
+                  items={backlog.summary.byAgingBucket.map((bucket) => ({
+                    key: bucket.bucket,
+                    label: bucket.label,
+                    value: bucket.count,
+                    color: AGING_CHART_COLORS[bucket.bucket],
+                  }))}
+                />
                 <div className="grid gap-3 sm:grid-cols-5">
                   {backlog.summary.byAgingBucket.map((bucket) => (
                     <div
@@ -763,26 +798,49 @@ export default function DashboardPage() {
                 View All Assets →
               </Link>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {(assetAnalytics?.byCondition ?? summary.assetConditions).map((item) => (
-                <Link
-                  key={item.key}
-                  href={`/assets?condition=${item.key}`}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 transition-colors hover:border-[#0F4C81]"
-                >
-                  <div className="space-y-1">
-                    <AssetConditionBadge
-                      condition={item.key as AssetCondition}
-                    />
-                    <p className="text-xs text-slate-600">
-                      {CONDITION_LABELS[item.key as AssetCondition] ?? item.key}
-                    </p>
-                  </div>
-                  <span className="text-xl font-bold tabular-nums text-slate-900">
-                    {item.count}
-                  </span>
-                </Link>
-              ))}
+            <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+              <DistributionDonutChart
+                items={(assetAnalytics?.byCondition ?? summary.assetConditions).map(
+                  (item) => ({
+                    key: item.key,
+                    label:
+                      CONDITION_LABELS[item.key as AssetCondition] ?? item.key,
+                    value: item.count,
+                    color: CONDITION_CHART_COLORS[item.key],
+                    href: `/assets?condition=${item.key}`,
+                  }),
+                )}
+                total={
+                  assetAnalytics?.totalAssets ??
+                  summary.assetConditions.reduce(
+                    (acc, item) => acc + item.count,
+                    0,
+                  )
+                }
+                centerLabel="Assets"
+                ariaLabel="Asset condition breakdown donut chart"
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(assetAnalytics?.byCondition ?? summary.assetConditions).map((item) => (
+                  <Link
+                    key={item.key}
+                    href={`/assets?condition=${item.key}`}
+                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 transition-colors hover:border-[#0F4C81]"
+                  >
+                    <div className="space-y-1">
+                      <AssetConditionBadge
+                        condition={item.key as AssetCondition}
+                      />
+                      <p className="text-xs text-slate-600">
+                        {CONDITION_LABELS[item.key as AssetCondition] ?? item.key}
+                      </p>
+                    </div>
+                    <span className="text-xl font-bold tabular-nums text-slate-900">
+                      {item.count}
+                    </span>
+                  </Link>
+                ))}
+              </div>
             </div>
 
             {assetAnalytics && assetAnalytics.topAssets.length > 0 ? (

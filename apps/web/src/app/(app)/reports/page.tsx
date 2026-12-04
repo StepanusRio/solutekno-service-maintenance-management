@@ -32,6 +32,7 @@ import {
   WorkOrderPriorityBadge,
   WorkOrderStatusBadge,
 } from '@/components/ui/status-badges';
+import { PerformanceComparisonChart } from '@/components/charts/operational-charts';
 import { useToast } from '@/components/providers';
 
 export default function ReportsPage() {
@@ -449,6 +450,45 @@ export default function ReportsPage() {
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card className="p-5">
+              <div className="mb-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Team Workload vs Resolved
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Top teams by active, overdue, and resolved count
+                </p>
+              </div>
+              {teamPerfQuery.isLoading ? (
+                <Skeleton className="h-64 w-full" />
+              ) : (
+                <PerformanceComparisonChart
+                  rows={teamPerfQuery.data?.rows ?? []}
+                  ariaLabel="Team workload versus resolved comparison chart"
+                />
+              )}
+            </Card>
+            <Card className="p-5">
+              <div className="mb-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Technician Workload vs Resolved
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Top technicians by active, overdue, and resolved count
+                </p>
+              </div>
+              {techPerfQuery.isLoading ? (
+                <Skeleton className="h-64 w-full" />
+              ) : (
+                <PerformanceComparisonChart
+                  rows={techPerfQuery.data?.rows ?? []}
+                  ariaLabel="Technician workload versus resolved comparison chart"
+                />
+              )}
+            </Card>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
