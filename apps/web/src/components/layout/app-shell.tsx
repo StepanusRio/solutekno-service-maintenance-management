@@ -206,11 +206,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
             <Building2 className="h-3.5 w-3.5 text-[#0F4C81]" aria-hidden="true" />
-            <span>Fictional Portfolio Demo</span>
+            <span>PT Prima Teknik</span>
           </div>
           <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            PT Prima Teknik is a fictional company dataset built for service
-            &amp; maintenance workflow demonstration.
+            Service &amp; Maintenance Operations Portal
           </p>
         </div>
       </div>

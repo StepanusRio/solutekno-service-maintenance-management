@@ -55,7 +55,9 @@ describe('AppShell', () => {
     );
     expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Reports' })).toBeInTheDocument();
-    expect(screen.getByText(/Fictional Portfolio Demo/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Service & Maintenance Operations Portal/i),
+    ).toBeInTheDocument();
 
     mockUser = {
       ...mockUser,

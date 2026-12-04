@@ -1,11 +1,21 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, FolderKanban, KeyRound, ShieldCheck } from 'lucide-react';
+import {
+  Activity,
+  Building2,
+  ClipboardCheck,
+  Clock,
+  Eye,
+  EyeOff,
+  FolderKanban,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
 import { useCurrentUser, useLoginMutation } from '@/features/auth/use-auth';
 import { getApiErrorMessage } from '@/lib/api-client';
 import { Button, Card, Input } from '@/components/ui/primitives';
@@ -17,40 +27,38 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-const DEMO_ACCOUNTS = [
+const PORTAL_CAPABILITIES = [
   {
-    label: 'Admin',
-    email: 'admin@primateknik.demo',
-    roleNote: 'Full system & master data control',
+    title: 'Work Order Lifecycle',
+    description: 'Dispatch, track, and verify maintenance requests end to end.',
+    icon: ClipboardCheck,
   },
   {
-    label: 'Service Manager (PIC)',
-    email: 'pic@primateknik.demo',
-    roleNote: 'Assigns work orders & manages assets',
+    title: 'Asset Condition Tracking',
+    description: 'Monitor facility equipment health and maintenance history.',
+    icon: Wrench,
   },
   {
-    label: 'Technician',
-    email: 'tech1@primateknik.demo',
-    roleNote: 'Executes & resolves assigned work',
+    title: 'SLA & Overdue Alerts',
+    description: 'Catch aging backlog items and overdue tickets early.',
+    icon: Clock,
   },
   {
-    label: 'Requester',
-    email: 'requester@primateknik.demo',
-    roleNote: 'Submits & tracks maintenance tickets',
+    title: 'Operational Analytics',
+    description: 'Real-time trends, team workload, and resolution metrics.',
+    icon: Activity,
   },
 ] as const;
-
-const DEMO_PASSWORD = 'DemoPassword123!';
 
 export default function LoginPage() {
   const router = useRouter();
   const { data: user, isLoading: isAuthLoading } = useCurrentUser();
   const loginMutation = useLoginMutation();
+  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -71,31 +79,26 @@ export default function LoginPage() {
     router.replace('/dashboard');
   };
 
-  const applyDemoAccount = (email: string) => {
-    setValue('email', email, { shouldValidate: true });
-    setValue('password', DEMO_PASSWORD, { shouldValidate: true });
-  };
-
   const apiError = loginMutation.isError
     ? getApiErrorMessage(loginMutation.error, 'Invalid email or password.')
     : null;
 
   return (
     <div className="flex min-h-screen flex-col justify-center bg-[#f8fafc] px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mx-auto grid w-full max-w-4xl gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+      <div className="mx-auto grid w-full max-w-5xl gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
         <div className="space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-2xs">
             <Building2 className="h-3.5 w-3.5 text-[#0F4C81]" aria-hidden="true" />
-            <span>PT Prima Teknik · Fictional Portfolio Demo</span>
+            <span>PT Prima Teknik · Operations Portal</span>
           </div>
 
           <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F4C81] text-white shadow-xs">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0F4C81] text-white shadow-xs">
                 <FolderKanban className="h-6 w-6" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                   Service &amp; Maintenance Management
                 </h1>
                 <p className="text-sm text-slate-600">
@@ -105,45 +108,41 @@ export default function LoginPage() {
             </div>
             <p className="max-w-lg text-sm leading-relaxed text-slate-600">
               Sign in to manage maintenance requests, dispatch technicians,
-              inspect equipment condition, and monitor SLA overdue alerts.
+              inspect equipment condition, and monitor SLA performance across
+              facility teams.
             </p>
           </div>
 
-          <Card className="border-slate-200 bg-white p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-800 uppercase">
-                <KeyRound className="h-3.5 w-3.5 text-[#0F4C81]" aria-hidden="true" />
-                <span>Quick-Fill Demo Accounts</span>
-              </div>
-              <span className="font-mono text-xs text-slate-600">
-                Password: {DEMO_PASSWORD}
-              </span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  onClick={() => applyDemoAccount(account.email)}
-                  className="flex flex-col items-start rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-left transition-colors hover:border-[#0F4C81] hover:bg-blue-50/40 cursor-pointer"
+          <div className="grid gap-3 sm:grid-cols-2">
+            {PORTAL_CAPABILITIES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs"
                 >
-                  <span className="text-xs font-semibold text-slate-900">
-                    {account.label}
-                  </span>
-                  <span className="text-xs text-slate-600">
-                    {account.roleNote}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </Card>
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-[#0F4C81]">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <h2 className="text-xs font-semibold text-slate-900">
+                      {item.title}
+                    </h2>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    {item.description}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         <Card className="border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="mb-6 space-y-1">
             <h2 className="text-lg font-semibold text-slate-900">Sign In</h2>
             <p className="text-sm text-slate-600">
-              Use your PT Prima Teknik credentials or select a demo role.
+              Enter your organization email and password to continue.
             </p>
           </div>
 
@@ -168,7 +167,7 @@ export default function LoginPage() {
                 id="login-email"
                 type="email"
                 autoComplete="email"
-                placeholder="name@primateknik.demo"
+                placeholder="name@company.com"
                 aria-invalid={errors.email ? 'true' : 'false'}
                 {...register('email')}
               />
@@ -178,15 +177,34 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-medium text-slate-800"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="login-password"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+                >
+                  {showPassword ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Hide</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Show</span>
+                    </>
+                  )}
+                </button>
+              </div>
               <Input
                 id="login-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 placeholder="Enter your password"
                 aria-invalid={errors.password ? 'true' : 'false'}
@@ -210,6 +228,11 @@ export default function LoginPage() {
               </span>
             </Button>
           </form>
+
+          <p className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
+            Need account access or a password reset? Contact your system
+            administrator.
+          </p>
         </Card>
       </div>
     </div>

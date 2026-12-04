@@ -51,18 +51,22 @@ describe('LoginPage', () => {
     expect(mutateAsyncMock).not.toHaveBeenCalled();
   });
 
-  it('quick-fills demo credentials and submits to /dashboard', async () => {
+  it('submits valid email and password credentials and redirects to /dashboard', async () => {
     mutateAsyncMock.mockResolvedValueOnce({ accessToken: 'tok' });
     renderLogin();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Admin/i }));
-    expect(screen.getByLabelText(/email address/i)).toHaveValue('admin@primateknik.demo');
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: 'ops.manager@primateknik.co.id' },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: 'SecurePass123!' },
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /sign in to portal/i }));
     await waitFor(() => {
       expect(mutateAsyncMock).toHaveBeenCalledWith({
-        email: 'admin@primateknik.demo',
-        password: 'DemoPassword123!',
+        email: 'ops.manager@primateknik.co.id',
+        password: 'SecurePass123!',
       });
       expect(replaceMock).toHaveBeenCalledWith('/dashboard');
     });
