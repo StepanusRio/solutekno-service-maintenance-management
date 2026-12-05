@@ -12,10 +12,14 @@ import {
 export interface CalloutSpec {
   label: string;
   detail: string;
-  /** Percentage coordinates (0-100) over the screenshot */
+  actionChip?: string;
+  /** Target coordinates (0-100%) where the cursor clicks */
   xPct: number;
   yPct: number;
-  /** Camera target zoom and pan during focus phase */
+  /** Optional cursor start coordinates (0-100%) */
+  startXPct?: number;
+  startYPct?: number;
+  /** Camera zoom punch during click focus */
   zoom?: number;
   panXPct?: number;
   panYPct?: number;
@@ -23,21 +27,17 @@ export interface CalloutSpec {
 
 export function AnimatedBackground() {
   const frame = useCurrentFrame();
-  const driftX = interpolate(frame, [0, 600], [-40, 40], {
-    extrapolateRight: 'extend',
-  });
-  const driftY = interpolate(frame, [0, 600], [20, -20], {
-    extrapolateRight: 'extend',
-  });
+  const driftX = Math.sin(frame * 0.015) * 60;
+  const driftY = Math.cos(frame * 0.012) * 40;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0B1220', overflow: 'hidden' }}>
+    <AbsoluteFill style={{ backgroundColor: '#070D19', overflow: 'hidden' }}>
       <div
         style={{
           position: 'absolute',
-          inset: -120,
+          inset: -160,
           background:
-            'radial-gradient(circle at 22% 25%, rgba(15,76,129,0.42), transparent 52%), radial-gradient(circle at 80% 75%, rgba(5,150,105,0.22), transparent 48%)',
+            'radial-gradient(circle at 20% 20%, rgba(15,76,129,0.48), transparent 48%), radial-gradient(circle at 82% 78%, rgba(5,150,105,0.28), transparent 46%), radial-gradient(circle at 55% 45%, rgba(56,189,248,0.12), transparent 55%)',
           transform: `translate(${driftX}px, ${driftY}px)`,
         }}
       />
@@ -46,8 +46,8 @@ export function AnimatedBackground() {
           position: 'absolute',
           inset: 0,
           backgroundImage:
-            'radial-gradient(rgba(148,163,184,0.12) 1px, transparent 1px)',
-          backgroundSize: '28px 28px',
+            'radial-gradient(rgba(148,163,184,0.14) 1px, transparent 1px)',
+          backgroundSize: '26px 26px',
         }}
       />
     </AbsoluteFill>
@@ -69,25 +69,25 @@ export function KineticHeader({
   const badgeSpring = spring({
     fps,
     frame,
-    config: { damping: 16, stiffness: 140 },
+    config: { damping: 14, stiffness: 180 },
   });
   const titleSpring = spring({
     fps,
-    frame: Math.max(0, frame - 5),
-    config: { damping: 16, stiffness: 130 },
+    frame: Math.max(0, frame - 3),
+    config: { damping: 14, stiffness: 160 },
   });
   const subSpring = spring({
     fps,
-    frame: Math.max(0, frame - 11),
-    config: { damping: 18, stiffness: 120 },
+    frame: Math.max(0, frame - 8),
+    config: { damping: 16, stiffness: 140 },
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div
         style={{
           opacity: badgeSpring,
-          transform: `translateY(${interpolate(badgeSpring, [0, 1], [16, 0])}px)`,
+          transform: `translateY(${interpolate(badgeSpring, [0, 1], [14, 0])}px) scale(${interpolate(badgeSpring, [0, 1], [0.92, 1])})`,
           alignSelf: 'flex-start',
         }}
       >
@@ -96,47 +96,213 @@ export function KineticHeader({
             display: 'inline-flex',
             alignItems: 'center',
             gap: 8,
-            backgroundColor: 'rgba(15, 76, 129, 0.9)',
-            border: '1px solid rgba(56, 189, 248, 0.35)',
+            backgroundColor: 'rgba(15, 76, 129, 0.92)',
+            border: '1px solid rgba(56, 189, 248, 0.45)',
             color: '#E0F2FE',
-            padding: '6px 14px',
+            padding: '5px 14px',
             borderRadius: 999,
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: 600,
             letterSpacing: '0.02em',
+            boxShadow: '0 6px 20px rgba(15, 76, 129, 0.45)',
           }}
         >
           {badge}
         </span>
       </div>
 
-      <h1
-        style={{
-          fontSize: 44,
-          fontWeight: 700,
-          margin: 0,
-          color: '#F8FAFC',
-          letterSpacing: '-0.02em',
-          opacity: titleSpring,
-          transform: `translateY(${interpolate(titleSpring, [0, 1], [20, 0])}px)`,
-        }}
-      >
-        {title}
-      </h1>
+      {/* Masked kinetic title reveal */}
+      <div style={{ overflow: 'hidden' }}>
+        <h1
+          style={{
+            fontSize: 44,
+            fontWeight: 800,
+            margin: 0,
+            color: '#F8FAFC',
+            letterSpacing: '-0.025em',
+            transform: `translateY(${interpolate(titleSpring, [0, 1], [105, 0])}%)`,
+            opacity: titleSpring,
+          }}
+        >
+          {title}
+        </h1>
+      </div>
 
-      <p
+      <div style={{ overflow: 'hidden' }}>
+        <p
+          style={{
+            fontSize: 21,
+            color: '#CBD5E1',
+            margin: 0,
+            maxWidth: 1240,
+            lineHeight: 1.35,
+            transform: `translateY(${interpolate(subSpring, [0, 1], [100, 0])}%)`,
+            opacity: subSpring,
+          }}
+        >
+          {subtitle}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AnimatedCursor({
+  callout,
+  moveStartFrame,
+  clickFrame,
+}: {
+  callout: CalloutSpec;
+  moveStartFrame: number;
+  clickFrame: number;
+}) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const moveProgress = spring({
+    fps,
+    frame: Math.max(0, frame - moveStartFrame),
+    config: { damping: 18, stiffness: 95 },
+  });
+
+  const startX = callout.startXPct ?? Math.min(88, callout.xPct + 18);
+  const startY = callout.startYPct ?? Math.min(88, callout.yPct + 18);
+  const curX = interpolate(moveProgress, [0, 1], [startX, callout.xPct]);
+  const curY = interpolate(moveProgress, [0, 1], [startY, callout.yPct]);
+
+  // Click press bounce around clickFrame
+  const clickDelta = frame - clickFrame;
+  const pressScale =
+    clickDelta >= 0 && clickDelta <= 10
+      ? interpolate(clickDelta, [0, 4, 10], [1, 0.78, 1])
+      : 1;
+
+  // Expanding ripple ring on click
+  const rippleProgress =
+    clickDelta >= 0
+      ? interpolate(clickDelta, [0, 26], [0, 1], { extrapolateRight: 'clamp' })
+      : 0;
+  const rippleOpacity =
+    clickDelta >= 0
+      ? interpolate(clickDelta, [0, 6, 26], [0, 0.85, 0], {
+          extrapolateRight: 'clamp',
+        })
+      : 0;
+
+  // Floating annotation card pops right on click
+  const cardSpring = spring({
+    fps,
+    frame: Math.max(0, frame - clickFrame),
+    config: { damping: 13, stiffness: 150 },
+  });
+
+  const cursorVisible = frame >= moveStartFrame ? 1 : 0;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: `${curX}%`,
+        top: `${curY}%`,
+        zIndex: 20,
+        opacity: cursorVisible,
+        pointerEvents: 'none',
+      }}
+    >
+      {/* Click Ripple */}
+      {clickDelta >= 0 ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: -28,
+            top: -28,
+            width: 56,
+            height: 56,
+            borderRadius: '50%',
+            border: '3px solid #38BDF8',
+            backgroundColor: 'rgba(56, 189, 248, 0.2)',
+            transform: `scale(${0.35 + rippleProgress * 1.4})`,
+            opacity: rippleOpacity,
+          }}
+        />
+      ) : null}
+
+      {/* Crisp SVG Pointer Arrow */}
+      <svg
+        width="34"
+        height="34"
+        viewBox="0 0 28 28"
         style={{
-          fontSize: 22,
-          color: '#CBD5E1',
-          margin: 0,
-          maxWidth: 1240,
-          lineHeight: 1.35,
-          opacity: subSpring,
-          transform: `translateY(${interpolate(subSpring, [0, 1], [16, 0])}px)`,
+          transform: `scale(${pressScale})`,
+          transformOrigin: 'top left',
+          filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.55))',
         }}
       >
-        {subtitle}
-      </p>
+        <path
+          d="M4 3L23 13.5L14.5 16L11 24.5L4 3Z"
+          fill="#FFFFFF"
+          stroke="#0F172A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+
+      {/* Action Chip + Floating Glass Callout Card */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 26,
+          left: callout.xPct > 62 ? -270 : 18,
+          width: 295,
+          backgroundColor: 'rgba(9, 14, 28, 0.94)',
+          border: '1px solid rgba(56, 189, 248, 0.5)',
+          borderRadius: 12,
+          padding: '11px 14px',
+          boxShadow: '0 18px 40px rgba(0,0,0,0.55)',
+          opacity: cardSpring,
+          transform: `translateY(${interpolate(cardSpring, [0, 1], [10, 0])}px) scale(${interpolate(cardSpring, [0, 1], [0.88, 1])})`,
+        }}
+      >
+        {callout.actionChip ? (
+          <span
+            style={{
+              display: 'inline-block',
+              marginBottom: 6,
+              backgroundColor: 'rgba(5, 150, 105, 0.22)',
+              border: '1px solid rgba(16, 185, 129, 0.5)',
+              color: '#34D399',
+              fontSize: 11,
+              fontWeight: 700,
+              padding: '2px 8px',
+              borderRadius: 999,
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+            }}
+          >
+            {callout.actionChip}
+          </span>
+        ) : null}
+        <p
+          style={{
+            margin: 0,
+            fontSize: 15,
+            fontWeight: 700,
+            color: '#38BDF8',
+          }}
+        >
+          {callout.label}
+        </p>
+        <p
+          style={{
+            margin: '4px 0 0',
+            fontSize: 13,
+            lineHeight: 1.35,
+            color: '#E2E8F0',
+          }}
+        >
+          {callout.detail}
+        </p>
+      </div>
     </div>
   );
 }
@@ -155,77 +321,59 @@ export function InteractiveScreenStage({
 
   const enterSpring = spring({
     fps,
-    frame: Math.max(0, frame - 6),
-    config: { damping: 18, stiffness: 100 },
+    frame: Math.max(0, frame - 4),
+    config: { damping: 15, stiffness: 125 },
   });
 
-  const rotateX = interpolate(enterSpring, [0, 1], [7, 0]);
-  const enterScale = interpolate(enterSpring, [0, 1], [0.94, 1]);
-  const enterY = interpolate(enterSpring, [0, 1], [36, 0]);
+  // Dynamic 3D perspective float + snap
+  const floatTiltY = Math.sin(frame * 0.035) * 1.4;
+  const floatTiltX = Math.cos(frame * 0.03) * 0.9;
+  const rotateX = interpolate(enterSpring, [0, 1], [12, 1.5]) + floatTiltX;
+  const rotateY = interpolate(enterSpring, [0, 1], [-8, -1.2]) + floatTiltY;
+  const enterScale = interpolate(enterSpring, [0, 1], [0.9, 1]);
+  const enterY = interpolate(enterSpring, [0, 1], [48, 0]);
 
-  // Smooth camera focus zoom-in during middle of scene, then ease back
-  const focusStart = Math.round(durationFrames * 0.25);
-  const focusPeak = Math.round(durationFrames * 0.45);
-  const focusEnd = Math.round(durationFrames * 0.85);
-  const targetZoom = callout?.zoom ?? 1.05;
-  const targetPanX = callout?.panXPct ?? 0;
-  const targetPanY = callout?.panYPct ?? 0;
+  const moveStartFrame = Math.round(durationFrames * 0.14);
+  const clickFrame = Math.round(durationFrames * 0.34);
+  const zoomEndFrame = Math.round(durationFrames * 0.86);
 
-  const camZoom =
-    durationFrames > 60
-      ? interpolate(
-          frame,
-          [0, focusStart, focusPeak, focusEnd, durationFrames],
-          [1, 1, targetZoom, targetZoom, 1.01],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        )
+  // Beat-synced zoom punch triggered right on cursor click
+  const zoomSpring = spring({
+    fps,
+    frame: Math.max(0, frame - clickFrame),
+    config: { damping: 16, stiffness: 110 },
+  });
+  const easeBack =
+    frame > zoomEndFrame
+      ? interpolate(frame, [zoomEndFrame, durationFrames], [1, 0.25], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        })
       : 1;
 
-  const camX =
-    durationFrames > 60
-      ? interpolate(
-          frame,
-          [0, focusStart, focusPeak, focusEnd, durationFrames],
-          [0, 0, targetPanX, targetPanX, 0],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        )
-      : 0;
-
-  const camY =
-    durationFrames > 60
-      ? interpolate(
-          frame,
-          [0, focusStart, focusPeak, focusEnd, durationFrames],
-          [0, 0, targetPanY, targetPanY, 0],
-          { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
-        )
-      : 0;
-
-  const calloutSpring = spring({
-    fps,
-    frame: Math.max(0, frame - focusStart),
-    config: { damping: 14, stiffness: 130 },
-  });
-
-  const pulse = 1 + Math.sin(frame * 0.2) * 0.14;
+  const targetZoom = callout?.zoom ?? 1.1;
+  const camZoom = 1 + (targetZoom - 1) * zoomSpring * easeBack;
+  const camX = (callout?.panXPct ?? 0) * zoomSpring * easeBack;
+  const camY = (callout?.panYPct ?? 0) * zoomSpring * easeBack;
 
   return (
     <div
       style={{
         flex: 1,
-        marginTop: 22,
+        marginTop: 20,
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: 16,
+        borderRadius: 18,
         overflow: 'hidden',
-        border: '1px solid rgba(148, 163, 184, 0.28)',
-        boxShadow: '0 28px 70px rgba(0, 0, 0, 0.55)',
+        border: '1px solid rgba(56, 189, 248, 0.3)',
+        boxShadow:
+          '0 32px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255,255,255,0.06)',
         backgroundColor: '#0F172A',
-        transform: `perspective(1400px) translateY(${enterY}px) rotateX(${rotateX}deg) scale(${enterScale})`,
+        transform: `perspective(1500px) translateY(${enterY}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${enterScale})`,
         opacity: enterSpring,
       }}
     >
-      {/* Crisp Browser Chrome Bar */}
+      {/* Crisp Browser Chrome */}
       <div
         style={{
           height: 36,
@@ -268,7 +416,7 @@ export function InteractiveScreenStage({
             backgroundColor: '#0F172A',
             color: '#94A3B8',
             fontSize: 13,
-            padding: '3px 16px',
+            padding: '3px 18px',
             borderRadius: 6,
             fontFamily: 'ui-monospace, monospace',
           }}
@@ -278,7 +426,7 @@ export function InteractiveScreenStage({
         <div style={{ width: 46 }} />
       </div>
 
-      {/* Screenshot Viewport with Camera Motion + Spotlight Callout */}
+      {/* Viewport with Zoom Punch + Animated Cursor */}
       <div
         style={{
           position: 'relative',
@@ -300,69 +448,140 @@ export function InteractiveScreenStage({
             src={staticFile(screenshot)}
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
-
           {callout ? (
-            <div
-              style={{
-                position: 'absolute',
-                left: `${callout.xPct}%`,
-                top: `${callout.yPct}%`,
-                transform: 'translate(-50%, -50%)',
-                opacity: calloutSpring,
-                pointerEvents: 'none',
-              }}
-            >
-              {/* Pulsing target ring */}
-              <div
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: '50%',
-                  border: '3px solid #059669',
-                  backgroundColor: 'rgba(5, 150, 105, 0.18)',
-                  transform: `scale(${pulse})`,
-                  boxShadow: '0 0 24px rgba(5, 150, 105, 0.55)',
-                }}
-              />
-              {/* Floating annotation card */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 42,
-                  left: callout.xPct > 65 ? -250 : 12,
-                  width: 280,
-                  backgroundColor: 'rgba(15, 23, 42, 0.94)',
-                  border: '1px solid rgba(56, 189, 248, 0.45)',
-                  borderRadius: 10,
-                  padding: '10px 14px',
-                  boxShadow: '0 14px 32px rgba(0,0,0,0.45)',
-                  transform: `scale(${interpolate(calloutSpring, [0, 1], [0.85, 1])})`,
-                }}
-              >
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 15,
-                    fontWeight: 700,
-                    color: '#38BDF8',
-                  }}
-                >
-                  {callout.label}
-                </p>
-                <p
-                  style={{
-                    margin: '4px 0 0',
-                    fontSize: 13,
-                    lineHeight: 1.35,
-                    color: '#E2E8F0',
-                  }}
-                >
-                  {callout.detail}
-                </p>
-              </div>
-            </div>
+            <AnimatedCursor
+              callout={callout}
+              moveStartFrame={moveStartFrame}
+              clickFrame={clickFrame}
+            />
           ) : null}
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function Floating3DCardsStage({
+  headline,
+  subcopy,
+}: {
+  headline: string;
+  subcopy: string;
+}) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const cards = [
+    {
+      src: 'screenshots/05-work-order-detail.png',
+      rotateY: 16,
+      x: -360,
+      y: 26,
+      z: -80,
+      delay: 6,
+    },
+    {
+      src: 'screenshots/07-reports-analytics.png',
+      rotateY: -16,
+      x: 360,
+      y: 26,
+      z: -80,
+      delay: 10,
+    },
+    {
+      src: 'screenshots/02-dashboard-overview.png',
+      rotateY: 0,
+      x: 0,
+      y: -10,
+      z: 40,
+      delay: 2,
+    },
+  ];
+
+  const floatY = Math.sin(frame * 0.05) * 8;
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        marginTop: 22,
+        position: 'relative',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        borderRadius: 18,
+        border: '1px solid rgba(56, 189, 248, 0.25)',
+        background:
+          'linear-gradient(145deg, rgba(15, 76, 129, 0.36) 0%, rgba(11, 18, 32, 0.94) 75%)',
+      }}
+    >
+      <div
+        style={{
+          position: 'relative',
+          width: 760,
+          height: 430,
+          transform: `translateY(${floatY}px)`,
+        }}
+      >
+        {cards.map((card) => {
+          const s = spring({
+            fps,
+            frame: Math.max(0, frame - card.delay),
+            config: { damping: 14, stiffness: 115 },
+          });
+          return (
+            <div
+              key={card.src}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                borderRadius: 14,
+                overflow: 'hidden',
+                border: '1px solid rgba(148, 163, 184, 0.35)',
+                boxShadow: '0 26px 65px rgba(0, 0, 0, 0.65)',
+                backgroundColor: '#FFFFFF',
+                opacity: s,
+                transform: `perspective(1500px) translateX(${interpolate(s, [0, 1], [0, card.x])}px) translateY(${interpolate(s, [0, 1], [60, card.y])}px) translateZ(${card.z}px) rotateY(${card.rotateY}deg) scale(${interpolate(s, [0, 1], [0.82, 0.88])})`,
+              }}
+            >
+              <Img
+                src={staticFile(card.src)}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        style={{
+          marginTop: 18,
+          textAlign: 'center',
+          padding: '0 32px',
+          zIndex: 5,
+        }}
+      >
+        <p
+          style={{
+            margin: 0,
+            fontSize: 28,
+            fontWeight: 700,
+            color: '#F8FAFC',
+          }}
+        >
+          {headline}
+        </p>
+        <p
+          style={{
+            margin: '6px 0 0',
+            fontSize: 18,
+            color: '#94A3B8',
+          }}
+        >
+          {subcopy}
+        </p>
       </div>
     </div>
   );
@@ -399,7 +618,7 @@ export function WorkflowIllustrationScene() {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const lineProgress = interpolate(frame, [15, 120], [0, 1], {
+  const lineProgress = interpolate(frame, [10, 115], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -408,11 +627,11 @@ export function WorkflowIllustrationScene() {
     <div
       style={{
         flex: 1,
-        marginTop: 26,
-        borderRadius: 16,
+        marginTop: 22,
+        borderRadius: 18,
         border: '1px solid rgba(148, 163, 184, 0.25)',
-        backgroundColor: 'rgba(15, 23, 42, 0.85)',
-        padding: 40,
+        backgroundColor: 'rgba(15, 23, 42, 0.88)',
+        padding: 36,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
@@ -422,10 +641,10 @@ export function WorkflowIllustrationScene() {
         <span
           style={{
             fontSize: 14,
-            fontWeight: 600,
+            fontWeight: 700,
             color: '#FCD34D',
             backgroundColor: 'rgba(245, 158, 11, 0.14)',
-            border: '1px solid rgba(245, 158, 11, 0.4)',
+            border: '1px solid rgba(245, 158, 11, 0.45)',
             padding: '5px 12px',
             borderRadius: 6,
           }}
@@ -443,15 +662,15 @@ export function WorkflowIllustrationScene() {
           alignItems: 'center',
         }}
       >
-        {/* Animated connector bar behind cards */}
         <div
           style={{
             position: 'absolute',
             left: '10%',
             right: '10%',
             top: '50%',
-            height: 4,
+            height: 5,
             backgroundColor: 'rgba(148, 163, 184, 0.2)',
+            borderRadius: 999,
             zIndex: 0,
           }}
         >
@@ -459,7 +678,9 @@ export function WorkflowIllustrationScene() {
             style={{
               width: `${lineProgress * 100}%`,
               height: '100%',
-              background: 'linear-gradient(90deg, #0F4C81, #4F46E5, #059669)',
+              background: 'linear-gradient(90deg, #38BDF8, #4F46E5, #10B981)',
+              borderRadius: 999,
+              boxShadow: '0 0 18px rgba(56, 189, 248, 0.7)',
             }}
           />
         </div>
@@ -467,8 +688,8 @@ export function WorkflowIllustrationScene() {
         {WORKFLOW_NODES.map((node, idx) => {
           const cardSpring = spring({
             fps,
-            frame: Math.max(0, frame - idx * 18),
-            config: { damping: 14, stiffness: 120 },
+            frame: Math.max(0, frame - idx * 14),
+            config: { damping: 13, stiffness: 140 },
           });
           return (
             <div
@@ -481,8 +702,8 @@ export function WorkflowIllustrationScene() {
                 borderRadius: 14,
                 padding: 24,
                 opacity: cardSpring,
-                transform: `translateY(${interpolate(cardSpring, [0, 1], [28, 0])}px) scale(${interpolate(cardSpring, [0, 1], [0.92, 1])})`,
-                boxShadow: '0 18px 40px rgba(0,0,0,0.4)',
+                transform: `translateY(${interpolate(cardSpring, [0, 1], [32, 0])}px) scale(${interpolate(cardSpring, [0, 1], [0.88, 1])})`,
+                boxShadow: '0 20px 44px rgba(0,0,0,0.45)',
               }}
             >
               <span
@@ -501,7 +722,7 @@ export function WorkflowIllustrationScene() {
               <h3
                 style={{
                   margin: '14px 0 8px',
-                  fontSize: 24,
+                  fontSize: 23,
                   fontWeight: 700,
                   color: '#F8FAFC',
                 }}
@@ -511,7 +732,7 @@ export function WorkflowIllustrationScene() {
               <p
                 style={{
                   margin: 0,
-                  fontSize: 16,
+                  fontSize: 15,
                   lineHeight: 1.4,
                   color: '#CBD5E1',
                 }}
@@ -546,18 +767,26 @@ export function SceneTransitionWrapper({
   children: ReactNode;
 }) {
   const frame = useCurrentFrame();
-  const fadeIn = interpolate(frame, [0, 10], [0, 1], {
+  const fadeIn = interpolate(frame, [0, 8], [0, 1], {
+    extrapolateRight: 'clamp',
+  });
+  const slideIn = interpolate(frame, [0, 10], [28, 0], {
     extrapolateRight: 'clamp',
   });
   const fadeOut = interpolate(
     frame,
-    [Math.max(0, durationFrames - 10), durationFrames],
+    [Math.max(0, durationFrames - 8), durationFrames],
     [1, 0],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
 
   return (
-    <AbsoluteFill style={{ opacity: Math.min(fadeIn, fadeOut) }}>
+    <AbsoluteFill
+      style={{
+        opacity: Math.min(fadeIn, fadeOut),
+        transform: `translateX(${slideIn}px)`,
+      }}
+    >
       {children}
     </AbsoluteFill>
   );
@@ -577,7 +806,7 @@ export function ProgressFooter({
   return (
     <div
       style={{
-        marginTop: 18,
+        marginTop: 16,
         display: 'flex',
         flexDirection: 'column',
         gap: 8,

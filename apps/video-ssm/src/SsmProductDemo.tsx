@@ -1,6 +1,12 @@
-import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  AbsoluteFill,
+  Sequence,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
 import {
   AnimatedBackground,
+  Floating3DCardsStage,
   InteractiveScreenStage,
   KineticHeader,
   ProgressFooter,
@@ -48,13 +54,16 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '03 / Authentication & RBAC',
     screenshot: 'screenshots/01-login-portal.png',
     callout: {
+      actionChip: 'Click · Sign In',
       label: 'Production Sign-In Portal',
       detail: 'Secure cookie-based JWT auth with strict role scoping.',
       xPct: 68,
-      yPct: 52,
-      zoom: 1.06,
-      panXPct: -4,
-      panYPct: 0,
+      yPct: 58,
+      startXPct: 48,
+      startYPct: 75,
+      zoom: 1.1,
+      panXPct: -5,
+      panYPct: -2,
     },
     durationFrames: 420,
   },
@@ -67,13 +76,17 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '04 / Dashboard KPIs & Charts',
     screenshot: 'screenshots/02-dashboard-overview.png',
     callout: {
+      actionChip: 'Click · Drill-Down',
       label: 'Interactive Status & Trends',
-      detail: 'Click any status slice or bar to drill down into matching work orders.',
+      detail:
+        'Click any status slice or bar to filter matching work orders instantly.',
       xPct: 38,
       yPct: 74,
-      zoom: 1.08,
-      panXPct: 3,
-      panYPct: -5,
+      startXPct: 62,
+      startYPct: 45,
+      zoom: 1.12,
+      panXPct: 4,
+      panYPct: -6,
     },
     durationFrames: 570,
   },
@@ -86,13 +99,16 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '05 / Backlog & Asset Health',
     screenshot: 'screenshots/03-dashboard-backlog-assets.png',
     callout: {
+      actionChip: 'Inspect · Aging SLA',
       label: 'Aging Bucket Monitor',
       detail: 'Highlights active backlog age before SLA breaches escalate.',
       xPct: 52,
       yPct: 34,
-      zoom: 1.07,
+      startXPct: 28,
+      startYPct: 55,
+      zoom: 1.1,
       panXPct: 0,
-      panYPct: 4,
+      panYPct: 5,
     },
     durationFrames: 540,
   },
@@ -105,13 +121,16 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '06 / Work Order Queue',
     screenshot: 'screenshots/04-work-orders-list.png',
     callout: {
+      actionChip: 'Filter · Multi-Facet',
       label: 'Multi-Facet Filter Bar',
       detail: 'Synced directly with Dashboard chart drill-downs.',
       xPct: 45,
       yPct: 28,
-      zoom: 1.06,
+      startXPct: 70,
+      startYPct: 52,
+      zoom: 1.1,
       panXPct: 0,
-      panYPct: 5,
+      panYPct: 6,
     },
     durationFrames: 480,
   },
@@ -124,13 +143,17 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '07 / Audit Timeline',
     screenshot: 'screenshots/05-work-order-detail.png',
     callout: {
+      actionChip: 'Audit · Timeline',
       label: 'Immutable Activity Log',
-      detail: 'Tracks CREATED, ASSIGNED, IN_PROGRESS, and field notes with timestamps.',
+      detail:
+        'Tracks CREATED, ASSIGNED, IN_PROGRESS, and field notes with timestamps.',
       xPct: 38,
       yPct: 70,
-      zoom: 1.08,
-      panXPct: 4,
-      panYPct: -5,
+      startXPct: 64,
+      startYPct: 38,
+      zoom: 1.12,
+      panXPct: 5,
+      panYPct: -6,
     },
     durationFrames: 570,
   },
@@ -143,11 +166,14 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '08 / Technician My Work',
     screenshot: 'screenshots/08-my-work-technician.png',
     callout: {
+      actionChip: 'Execute · Field Work',
       label: 'Technician-Scoped Queue',
       detail: 'Shows only active tasks assigned to the signed-in technician.',
       xPct: 48,
       yPct: 44,
-      zoom: 1.06,
+      startXPct: 24,
+      startYPct: 62,
+      zoom: 1.1,
       panXPct: 0,
       panYPct: 2,
     },
@@ -162,13 +188,17 @@ const MAIN_SCENES: SceneConfig[] = [
     chapter: '09 / Performance & Export',
     screenshot: 'screenshots/07-reports-analytics.png',
     callout: {
+      actionChip: 'Report · Snapshot',
       label: 'Snapshot Attribution',
-      detail: 'Historical resolved counts stay accurate even if technicians change teams.',
+      detail:
+        'Historical resolved counts stay accurate even if technicians change teams.',
       xPct: 35,
       yPct: 68,
-      zoom: 1.08,
-      panXPct: 4,
-      panYPct: -4,
+      startXPct: 62,
+      startYPct: 40,
+      zoom: 1.12,
+      panXPct: 5,
+      panYPct: -5,
     },
     durationFrames: 540,
   },
@@ -183,45 +213,6 @@ const MAIN_SCENES: SceneConfig[] = [
   },
 ];
 
-function BrandStage({ kind }: { kind: 'hero' | 'outro' }) {
-  return (
-    <div
-      style={{
-        flex: 1,
-        marginTop: 26,
-        borderRadius: 16,
-        border: '1px solid rgba(56, 189, 248, 0.25)',
-        background:
-          'linear-gradient(135deg, rgba(15, 76, 129, 0.45) 0%, rgba(15, 23, 42, 0.92) 70%)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 16,
-        padding: 48,
-        textAlign: 'center',
-      }}
-    >
-      <div
-        style={{
-          fontSize: 36,
-          fontWeight: 700,
-          color: '#F8FAFC',
-        }}
-      >
-        {kind === 'hero'
-          ? 'Structured Work Orders · Asset Health · Live SLA Visibility'
-          : 'Ready to Standardize Your Maintenance Operations?'}
-      </div>
-      <div style={{ fontSize: 20, color: '#94A3B8', maxWidth: 820 }}>
-        {kind === 'hero'
-          ? 'Built for facility teams managing HVAC, electrical, IT, and building equipment.'
-          : 'Visit solutekno.my.id to schedule a 15-minute live walkthrough with the PT Prima Teknik demo.'}
-      </div>
-    </div>
-  );
-}
-
 function SceneRenderer({
   scene,
   totalFrames,
@@ -235,7 +226,7 @@ function SceneRenderer({
     <SceneTransitionWrapper durationFrames={scene.durationFrames}>
       <AbsoluteFill
         style={{
-          padding: '44px 56px 32px',
+          padding: '40px 54px 28px',
           fontFamily: 'Inter, system-ui, sans-serif',
           display: 'flex',
           flexDirection: 'column',
@@ -257,7 +248,18 @@ function SceneRenderer({
         ) : scene.kind === 'workflow' ? (
           <WorkflowIllustrationScene />
         ) : (
-          <BrandStage kind={scene.kind === 'outro' ? 'outro' : 'hero'} />
+          <Floating3DCardsStage
+            headline={
+              scene.kind === 'hero'
+                ? 'Structured Work Orders · Asset Health · Live SLA Visibility'
+                : 'Ready to Standardize Your Maintenance Operations?'
+            }
+            subcopy={
+              scene.kind === 'hero'
+                ? 'Built for facility teams managing HVAC, electrical, IT, and building equipment.'
+                : 'Visit solutekno.my.id to schedule a 15-minute live walkthrough with the PT Prima Teknik demo.'
+            }
+          />
         )}
 
         <ProgressFooter
