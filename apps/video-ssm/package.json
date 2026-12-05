@@ -1,0 +1,23 @@
+{
+  "name": "@ssm/video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Remotion video production workspace for Solutekno SSM (not bundled with @ssm/web or @ssm/api)",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:main": "remotion render src/index.ts SsmProductDemo ../../docs/portfolio/ssm/video/ssm-product-demo.mp4",
+    "render:short": "remotion render src/index.ts SsmShortDemo ../../docs/portfolio/ssm/video/ssm-product-demo-short.mp4",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.9.3"
+  }
+}
