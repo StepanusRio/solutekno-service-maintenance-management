@@ -7,7 +7,7 @@ export function RemotionRoot() {
       <Composition
         id="SsmProductDemo"
         component={SsmProductDemo}
-        durationInFrames={4500}
+        durationInFrames={7200}
         fps={30}
         width={1920}
         height={1080}
